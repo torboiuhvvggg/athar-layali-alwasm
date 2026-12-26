@@ -1,9 +1,19 @@
-// مشهد الافتتاح — بيت الشيخ (المرحلة 2)
+// مشهد الافتتاح — بيت الشيخ (المرحلة 3)
 // منفصل بالكامل عن الكود البرمجي ليسهل تعديل الحوار واللهجة البدوية ومراجعتها.
 
 VAR asked_coffee = false
 VAR cleared_area = false
 VAR refused_once = false
+
+// متغيرات الأصوات (تُحدّث حيًّا من مجلس الراس قبل كل حوار)
+VAR alqass_lvl = 2
+VAR alferasa_lvl = 1
+VAR alsalfa_lvl = 1
+VAR alqaseed_lvl = 1
+VAR almuruah_lvl = 1
+VAR aldahaa_lvl = 1
+VAR aljalad_lvl = 1
+VAR alhajis_lvl = 2
 
 -> opening_sheikh_tent
 
@@ -18,9 +28,21 @@ VAR refused_once = false
 # voice: true
 شوف الرمل قبل لا تشوف وجهه. ثلاثة رجال مروا هنا، وواحد منهم رجع على خطاه.
 
+{ alqass_lvl >= 4:
+    # speaker: alqass
+    # voice: true
+    وحتى هذي الحصاة المنقلبة... لا تثق في الريح، كل شي هنا يصرخ باسم واحد!
+}
+
 # speaker: alhajis
 # voice: true
 آخر مرة شفت الأرض وتكلمت، مات رجّال.
+
+{ alhajis_lvl >= 4:
+    # speaker: alhajis
+    # voice: true
+    ارجع قبل لا تعيدها... السكوت أرحم من دم ثاني في رقبتك.
+}
 
 + [«أنا تركت القص من سنين.»]
     ~ refused_once = true
@@ -34,8 +56,8 @@ VAR refused_once = false
     ~ asked_coffee = true
     -> branch_coffee
 
-+ [تطالع الشيخ وتسكت # check:الفِراسة · أثر رمل · صعوبة 10]
-    -> branch_silent_gaze
++ [تطالع الشيخ وتسكت # checkId:gaze_sheikh # voiceId:alferasa # checkType:sand # difficulty:10 # successKnot:check_gaze_success # failKnot:check_gaze_fail]
+    -> check_gaze_fail
 
 === branch_refuse ===
 # speaker: mutlaq
@@ -82,39 +104,57 @@ VAR refused_once = false
 # voice: true
 انتبه لسرعة رمشه لما ذكر بيت الضيف. يعرف أكثر مما قال.
 
+{ alsalfa_lvl >= 3:
+    # speaker: alsalfa
+    # voice: true
+    وتذكر: من يوم سُرقَت الذلول، وهيا تحتفظ بكل شاردة في دفاتر الصدر.
+}
+
 + [«أبروح أعاين الشداد أول، وبعدها نكلم هيا.»]
     -> wrap_opening
 + [«ابعدوا الناس عن الشداد لا يضيع الأثر.» # tag:القصّ]
     ~ cleared_area = true
     -> branch_clear_area
 
-=== branch_silent_gaze ===
+=== check_gaze_success ===
 # speaker: narrator
-تطيل النظر في وجه الشيخ عوّاد دون كلمة. النار تطقطق بينكما، والريح تهز طارف بيت الشعر.
+تثبت عينك في عين الشيخ عوّاد. تطول لحظة الصمت حتى ما يبقى إلا طقطقة الجمر.
 
 # speaker: alferasa
 # voice: true
-(معاينة المرحلة 2: فحص الكعاب وأثر الرمل سيتفعّل في المرحلة 3.)
+شوف كفّه على عصاه... مو خايف على القبيلة وبس. هو عرف ملامح الضيف، وساكت عشان ما يفتح باب قديم.
 
 # speaker: sheikh_awwad
-«سكوتك أثقل من كلامك يا مِطلق. قول اللي في بالك... قبل لا يسبقنا المطر.»
+«لا تطالعني كذا يا مِطلق... الضيف ذكّرني برجل مات من سنين. الله يرحمنا جميع... بس إذا انمحى الأثر، ضاع حقنا وحقه.»
 
-# speaker: alhajis
+# speaker: almuruah
 # voice: true
-هو يعرف شيء عن الغريب... شوف كيف شدّ عصاه.
+صراحة الشيخ توجع... لو عطيته وعدك اليوم، لا تلتفت وراك.
+-> wrap_opening
 
-+ [«الشداد عليه دم... بس أنت تعرف أكثر من اللي قلته.»]
+=== check_gaze_fail ===
+# speaker: narrator
+تحاول تقرأ وجه الشيخ، لكنه يميل براسه عن ضو الوجار وتغطي ظلال الغترة ملامحه.
+
+# speaker: alferasa
+# voice: true
+ما انكشف وجهه الحين... لكن هذا أثر رمل: قوِّ «الفِراسة» بفنجال أو افحص الشداد المقلوب ثم ارجع وطالعه.
+
+# speaker: sheikh_awwad
+«سكوتك ثقيل يا مِطلق. الشداد عندك... وإن عندك سؤال قوله قبل لا يسبقنا المطر.»
+
++ [«طيب... خلني أعاين الشداد بعيني.»]
     -> wrap_opening
-+ [«ابعدوا الناس عن المكان.» # tag:القصّ]
-    ~ cleared_area = true
-    -> branch_clear_area
++ [«منو آخر من تقهوى معه؟»]
+    ~ asked_coffee = true
+    -> branch_coffee
 
 === wrap_opening ===
 # speaker: sheikh_awwad
 «الضيف في وجهي ثلاثة أيام وثلث... وما بقى كثير. امشِ في الساحة، وشوف الشداد بعينك.»
 
 # speaker: narrator
-يمكنك الآن التجوّل في بيت الشيخ والضغط على «الشداد المقلوب» أو «الشيخ عوّاد» لإعادة الحديث.
+يمكنك الآن الضغط على «مجلس الراس» لصب الفناجيل، أو التجوّل ولمس «الشداد المقلوب» لاختبار فحص «أثر الصخر».
 -> END
 
 === inspect_saddle ===
@@ -123,9 +163,49 @@ VAR refused_once = false
 
 # speaker: alqass
 # voice: true
-الدم قليل... هذي إصابة، مو قتل. بس الشداد انقلب على عجل، كأن أحد شدّه بقوة.
+الدم قليل... هذي إصابة، مو قتل. لكن سحبة الشداد على الرمل تحكي قصة ثانية.
+
+{ alqaseed_lvl >= 3:
+    # speaker: alqaseed
+    # voice: true
+    الشداد مقلوب مثل بيتٍ طاح عموده... ومين يقلب شداد ضيف إلا واحدٍ يبغى يسرق الستر؟
+}
+
++ [افحص لطخة الدم وسحبة الشداد # checkId:saddle_rock_check # voiceId:alqass # checkType:rock # difficulty:11 # successKnot:saddle_rock_success # failKnot:saddle_rock_fail]
+    -> saddle_rock_fail
++ [توقف وتأمل المراح من بعيد دون لمس الأثر]
+    # speaker: narrator
+    تركت الشداد مثل ما هو حتى يطمئن قلبك وتجهّز نفسك.
+    -> END
+
+=== saddle_rock_success ===
+# speaker: narrator
+تجثو على ركبتك وتحك الرمل بطرف أصابعك بهدوء.
+
+# speaker: alqass
+# voice: true
+شوف! الخشب متشظي من صوب واحد، والدم على حافة السير فقط. سيف ما انقتل... انضرب وهو يحاول يشد رحاله، وجرّه أحد ناحية الشرق!
+
+# speaker: aldahaa
+# voice: true
+معلومة تساوي وزنها ذهب. لا ترميها قدام الشيخ دفعة وحدة.
+
+# speaker: narrator
+كسبت بصيرة من الدليل (+1 لمحاولات الرمل القادمة) وفنجالًا إضافيًا لـ«مجلس الراس».
+-> END
+
+=== saddle_rock_fail ===
+# speaker: narrator
+قبل لا تميز طرف السحبة، تهب نسمة باردة وتذري الرمل الخفيف فوق الخدش.
 
 # speaker: alhajis
 # voice: true
-لا تسرع في الكلام... خل الباقي للمطر أو للحقيقة.
+ضاعت التفصيلة... هذا أثر صخر ما يعود. لكن الديرة فيها لسان يتكلم أكثر من الرمل.
+
+# speaker: aljalad
+# voice: true
+لا توقف عشان غلطة وحدة. امشِ وخُذ الحقيقة من صدور الرجال — هيا الراوية والشيخ.
+
+# speaker: narrator
+الفشل فتح لك طريقًا آخر دون توقيف اللعبة: اسأل عن القهوة والناس حول بيت الضيف.
 -> END

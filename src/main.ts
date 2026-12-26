@@ -1,8 +1,12 @@
 import './style.css';
+import { VOICES } from './data/voices';
 import { DialogueEngine } from './dialogue/dialogueEngine';
 import { SheikhTentCanvas2DFallback } from './scene/canvas2dFallback';
 import { SheikhTentScene, type SceneCallbacks } from './scene/sheikhTentScene';
+import { VoicesAndChecksState } from './systems/voicesAndChecks';
+import { CouncilPanel } from './ui/councilPanel';
 import { DialogueBar } from './ui/dialogueBar';
+import { DiceRollOverlay } from './ui/diceRollOverlay';
 import { Phase1Hud } from './ui/phase1Hud';
 
 interface SceneController {
@@ -32,20 +36,45 @@ function bootstrap(): void {
   const hudContainer = document.getElementById('hud-layer');
   if (!canvasContainer || !hudContainer) return;
 
-  let hud: Phase1Hud | null = null;
-  let dialogueBar: DialogueBar | null = null;
+  const voicesState = new VoicesAndChecksState();
   const dialogueEngine = new DialogueEngine();
 
+  let hud: Phase1Hud | null = null;
+  let dialogueBar: DialogueBar | null = null;
+  let councilPanel: CouncilPanel | null = null;
+  let diceOverlay: DiceRollOverlay | null = null;
+  let scene: SceneController;
+  let rollingActive = false;
+
+  const syncBlockedState = (): void => {
+    const blocked =
+      Boolean(dialogueBar?.isVisible()) || Boolean(councilPanel?.isVisible()) || rollingActive;
+    scene.setInputBlocked(blocked);
+    hud?.setDialogueOpen(Boolean(dialogueBar?.isVisible()) || Boolean(councilPanel?.isVisible()));
+  };
+
+  const syncFinjanDisplays = (): void => {
+    hud?.setFinjanCount(voicesState.getFinjans());
+    dialogueBar?.refresh();
+  };
+
   const openOpeningDialogue = (): void => {
-    const snap = dialogueEngine.startOpening();
+    const snap = dialogueEngine.startOpening(voicesState.getAllLevels());
     dialogueBar?.show();
     dialogueBar?.render(snap);
+    syncBlockedState();
   };
 
   const openKnot = (knotName: string): void => {
-    const snap = dialogueEngine.startKnot(knotName);
+    const snap = dialogueEngine.startKnot(knotName, voicesState.getAllLevels());
     dialogueBar?.show();
     dialogueBar?.render(snap);
+    syncBlockedState();
+  };
+
+  const openCouncil = (): void => {
+    councilPanel?.show();
+    syncBlockedState();
   };
 
   const callbacks: SceneCallbacks = {
@@ -54,6 +83,12 @@ function bootstrap(): void {
       if (propId === 'sheikh_awwad_npc') {
         openOpeningDialogue();
       } else if (propId === 'overturned_saddle_clue') {
+        // Inspecting the overturned saddle reveals new insight so players can retry failed Sand checks
+        const gotInsight = voicesState.grantClueInsightOnce('saddle_seen_insight', 1);
+        if (gotInsight) {
+          hud?.showToast('بصيرة جديدة من الشداد (+1 لمحاولات الرمل)');
+          syncFinjanDisplays();
+        }
         openKnot('inspect_saddle');
       }
     },
@@ -64,7 +99,6 @@ function bootstrap(): void {
     },
   };
 
-  let scene: SceneController;
   try {
     scene = new SheikhTentScene(canvasContainer, callbacks);
   } catch (webglErr) {
@@ -83,6 +117,7 @@ function bootstrap(): void {
     sceneName: info.name,
     sceneSubtitle: info.subtitle,
     onOpenDialogue: openOpeningDialogue,
+    onOpenCouncil: openCouncil,
     onToggleColliders: () => {
       const next = !scene.getShowColliders();
       scene.setShowColliders(next);
@@ -93,39 +128,106 @@ function bootstrap(): void {
     onZoomOut: () => scene.adjustZoom(-0.14),
   });
 
+  diceOverlay = new DiceRollOverlay(hudContainer);
+
+  councilPanel = new CouncilPanel(hudContainer, voicesState, {
+    onPourFinjan: (voiceId) => {
+      const res = voicesState.pourFinjan(voiceId);
+      if (!res.ok) return;
+      dialogueEngine.syncVoiceLevels(voicesState.getAllLevels());
+      councilPanel?.render();
+      syncFinjanDisplays();
+      const v = VOICES[voiceId];
+      if (res.becameExcessive) {
+        hud?.showToast(`تحذير: ${v.name} زاد عن حده (${v.excessFlaw})`);
+      } else {
+        hud?.showToast(`صببت فنجالًا لـ«${v.name}» · المستوى ${res.newLevel}`);
+      }
+    },
+    onClose: () => {
+      syncBlockedState();
+    },
+  });
+
   dialogueBar = new DialogueBar(
     hudContainer,
     {
       onContinue: () => {
         dialogueBar?.render(dialogueEngine.advance());
       },
-      onChoose: (index) => {
-        dialogueBar?.render(dialogueEngine.choose(index));
+      onChoose: (choice) => {
+        if (choice.checkSpec) {
+          const eligibility = voicesState.evaluateEligibility(choice.checkSpec);
+          if (!eligibility.canAttempt) {
+            if (eligibility.reason) hud?.showToast(eligibility.reason);
+            return;
+          }
+
+          const result = voicesState.rollCheck(choice.checkSpec);
+          rollingActive = true;
+          syncBlockedState();
+
+          diceOverlay?.playRoll(result, (done) => {
+            rollingActive = false;
+
+            // Reward +1 finjan upon succeeding the overturned saddle Rock check
+            if (done.check.id === 'saddle_rock_check' && done.succeeded) {
+              const awarded = voicesState.awardFinjanOnce('saddle_rock_finjan', 1);
+              if (awarded) {
+                hud?.showToast('كسبت فنجالًا إضافيًا لمجلس الراس!');
+              }
+            }
+
+            const targetKnot = done.succeeded ? done.check.successKnot : done.check.failKnot;
+            const nextSnap = dialogueEngine.jumpToKnotKeepingHistory(
+              targetKnot,
+              voicesState.getAllLevels()
+            );
+            dialogueBar?.render(nextSnap);
+            syncFinjanDisplays();
+            syncBlockedState();
+          });
+          return;
+        }
+
+        dialogueBar?.render(dialogueEngine.choose(choice.index));
       },
+      onOpenCouncil: openCouncil,
       onClose: () => {
-        scene.setInputBlocked(false);
-        hud?.setDialogueOpen(false);
+        syncBlockedState();
       },
       onRestart: () => {
-        dialogueBar?.render(dialogueEngine.startOpening());
+        dialogueBar?.render(dialogueEngine.startOpening(voicesState.getAllLevels()));
       },
+      evaluateCheck: (spec) => voicesState.evaluateEligibility(spec),
+      getVoiceLevel: (voiceId) => voicesState.getLevel(voiceId),
+      getClueBonus: () => voicesState.getClueBonus(),
+      getFinjans: () => voicesState.getFinjans(),
     },
-    (visible) => {
-      scene.setInputBlocked(visible);
-      hud?.setDialogueOpen(visible);
+    () => {
+      syncBlockedState();
     }
   );
 
-  // Start straight into the opening Ink scene as featured in Phase 2
+  syncFinjanDisplays();
+  // Start straight into the opening Ink scene
   openOpeningDialogue();
 
-  // Keyboard shortcut (C) to toggle collision wireframes on desktop
+  // Keyboard shortcuts for desktop testing
   window.addEventListener('keydown', (e) => {
     if (e.key === 'c' || e.key === 'C' || e.key === 'ؤ') {
       const next = !scene.getShowColliders();
       scene.setShowColliders(next);
       hud?.setColliderToggleState(next);
-    } else if ((e.key === ' ' || e.key === 'Enter') && dialogueBar?.isVisible()) {
+    } else if (e.key === 'v' || e.key === 'V' || e.key === 'ر') {
+      if (councilPanel?.isVisible()) councilPanel.hide();
+      else openCouncil();
+    } else if (
+      (e.key === ' ' || e.key === 'Enter') &&
+      dialogueBar?.isVisible() &&
+      !councilPanel?.isVisible() &&
+      !rollingActive
+    ) {
       const snap = dialogueEngine.getSnapshot();
       if (snap.canContinue) {
         e.preventDefault();

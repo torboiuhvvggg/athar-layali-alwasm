@@ -2,6 +2,7 @@ import { Story } from 'inkjs';
 import { CHARACTERS } from '../data/characters';
 import openingStoryJson from '../data/dialogues/opening.json';
 import { VOICES } from '../data/voices';
+import type { CheckSpec, CheckType } from '../systems/voicesAndChecks';
 import type { CharacterId, VoiceId } from '../types/game';
 
 export type SpeakerId = 'narrator' | CharacterId | VoiceId;
@@ -20,7 +21,7 @@ export interface DialogueChoice {
   index: number;
   text: string;
   tag?: string;
-  checkHint?: string;
+  checkSpec?: CheckSpec;
 }
 
 export interface DialogueSnapshot {
@@ -42,6 +43,37 @@ function parseTags(tags: string[] | null): Record<string, string> {
     if (key) map[key] = val;
   }
   return map;
+}
+
+function parseCheckSpec(tags: Record<string, string>, label: string): CheckSpec | undefined {
+  const id = tags.checkid;
+  const voiceId = tags.voiceid as VoiceId | undefined;
+  const checkType = tags.checktype as CheckType | undefined;
+  const difficulty = Number(tags.difficulty);
+  const successKnot = tags.successknot;
+  const failKnot = tags.failknot;
+
+  if (
+    !id ||
+    !voiceId ||
+    !(voiceId in VOICES) ||
+    (checkType !== 'sand' && checkType !== 'rock') ||
+    !Number.isFinite(difficulty) ||
+    !successKnot ||
+    !failKnot
+  ) {
+    return undefined;
+  }
+
+  return {
+    id,
+    voiceId,
+    checkType,
+    difficulty,
+    successKnot,
+    failKnot,
+    label,
+  };
 }
 
 function resolveSpeaker(rawId: string | undefined, explicitVoice: boolean): {
@@ -94,7 +126,7 @@ function resolveSpeaker(rawId: string | undefined, explicitVoice: boolean): {
 
 /**
  * محرك الحوار المعتمد على inkjs لتشغيل ملفات القصة المترجمة (JSON)
- * بشكل منفصل تمامًا عن منطق الواجهة والمشهد.
+ * ويدعم مزامنة مستويات الأصوات الثمانية وتوجيه نتائج أثر الرمل وأثر الصخر.
  */
 export class DialogueEngine {
   private story: Story;
@@ -106,19 +138,37 @@ export class DialogueEngine {
     this.story = new Story(this.storyJson);
   }
 
-  public startOpening(): DialogueSnapshot {
+  public syncVoiceLevels(levels: Record<VoiceId, number>): void {
+    const vars = this.story.variablesState;
+    for (const key of Object.keys(levels) as VoiceId[]) {
+      const varName = `${key}_lvl`;
+      if (vars[varName] !== undefined) {
+        vars[varName] = levels[key];
+      }
+    }
+  }
+
+  public startOpening(levels?: Record<VoiceId, number>): DialogueSnapshot {
     this.story = new Story(this.storyJson);
+    if (levels) this.syncVoiceLevels(levels);
     this.history = [];
     this.currentLine = null;
     this.lineSeq = 0;
     return this.advance();
   }
 
-  public startKnot(knotName: string): DialogueSnapshot {
+  public startKnot(knotName: string, levels?: Record<VoiceId, number>): DialogueSnapshot {
     this.story = new Story(this.storyJson);
+    if (levels) this.syncVoiceLevels(levels);
     this.history = [];
     this.currentLine = null;
     this.lineSeq = 0;
+    this.story.ChoosePathString(knotName);
+    return this.advance();
+  }
+
+  public jumpToKnotKeepingHistory(knotName: string, levels?: Record<VoiceId, number>): DialogueSnapshot {
+    if (levels) this.syncVoiceLevels(levels);
     this.story.ChoosePathString(knotName);
     return this.advance();
   }
@@ -148,16 +198,16 @@ export class DialogueEngine {
 
   public getSnapshot(): DialogueSnapshot {
     const canContinue = this.story.canContinue;
-    // Show choices cleanly only after the current block's lines finish continuing
     const choices: DialogueChoice[] = canContinue
       ? []
       : this.story.currentChoices.map((c) => {
           const tags = parseTags(c.tags);
+          const text = c.text.trim();
           return {
             index: c.index,
-            text: c.text.trim(),
+            text,
             tag: tags.tag,
-            checkHint: tags.check,
+            checkSpec: parseCheckSpec(tags, text),
           };
         });
 

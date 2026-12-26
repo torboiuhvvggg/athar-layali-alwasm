@@ -1,16 +1,24 @@
-import type { DialogueSnapshot } from '../dialogue/dialogueEngine';
+import { VOICES } from '../data/voices';
+import type { DialogueChoice, DialogueSnapshot } from '../dialogue/dialogueEngine';
+import type { CheckEligibility, CheckSpec } from '../systems/voicesAndChecks';
 import { getSpeakerPortraitSvg } from './portraits';
 
 export interface DialogueBarCallbacks {
   onContinue: () => void;
-  onChoose: (index: number) => void;
+  onChoose: (choice: DialogueChoice) => void;
+  onOpenCouncil: () => void;
   onClose: () => void;
   onRestart: () => void;
+  evaluateCheck: (spec: CheckSpec) => CheckEligibility;
+  getVoiceLevel: (voiceId: CheckSpec['voiceId']) => number;
+  getClueBonus: () => number;
+  getFinjans: () => number;
 }
 
 /**
  * شريط الحوار العربي أسفل الشاشة بحواف من نقش السدو،
- * يعرض السرد بخط Amiri والأزرار والاختيارات بخط Tajawal باتجاه RTL.
+ * يعرض السرد بخط Amiri والأزرار والاختيارات بخط Tajawal باتجاه RTL،
+ * ويدعم فحوص أثر الرمل وأثر الصخر وفتح مجلس الراس مباشرة.
  */
 export class DialogueBar {
   private readonly root: HTMLElement;
@@ -23,9 +31,11 @@ export class DialogueBar {
   private readonly closeBtn: HTMLButtonElement;
   private readonly logPanel: HTMLElement;
   private readonly logToggleBtn: HTMLButtonElement;
+  private readonly councilBtn: HTMLButtonElement;
   private readonly restartBtn: HTMLButtonElement;
   private readonly bodyCard: HTMLElement;
   private logOpen = false;
+  private lastSnapshot: DialogueSnapshot | null = null;
   private onVisibilityChange?: (visible: boolean) => void;
 
   constructor(
@@ -55,6 +65,7 @@ export class DialogueBar {
             </div>
           </div>
           <div class="dialogue-actions">
+            <button type="button" class="dlg-mini-btn dlg-council-btn" id="dlg-council-btn">مجلس الراس</button>
             <button type="button" class="dlg-mini-btn" id="dlg-log-btn" aria-expanded="false">السجل</button>
             <button type="button" class="dlg-mini-btn" id="dlg-restart-btn" title="إعادة مشهد الافتتاح">إعادة</button>
             <button type="button" class="dlg-mini-btn" id="dlg-close-btn">تجوّل</button>
@@ -84,8 +95,10 @@ export class DialogueBar {
     this.continueBtn = this.must('#dlg-continue-btn') as HTMLButtonElement;
     this.closeBtn = this.must('#dlg-close-btn') as HTMLButtonElement;
     this.logToggleBtn = this.must('#dlg-log-btn') as HTMLButtonElement;
+    this.councilBtn = this.must('#dlg-council-btn') as HTMLButtonElement;
     this.restartBtn = this.must('#dlg-restart-btn') as HTMLButtonElement;
 
+    this.councilBtn.addEventListener('click', () => this.callbacks.onOpenCouncil());
     this.closeBtn.addEventListener('click', () => {
       this.hide();
       this.callbacks.onClose();
@@ -121,18 +134,29 @@ export class DialogueBar {
     return !this.root.hidden;
   }
 
+  public refresh(): void {
+    if (this.lastSnapshot) {
+      this.render(this.lastSnapshot);
+    }
+  }
+
   public render(snapshot: DialogueSnapshot): void {
+    this.lastSnapshot = snapshot;
+
+    const finjans = this.callbacks.getFinjans();
+    this.councilBtn.textContent = finjans > 0 ? `مجلس الراس (${finjans})` : 'مجلس الراس';
+    this.councilBtn.classList.toggle('has-finjan', finjans > 0);
+
     const line = snapshot.currentLine;
     if (line) {
       this.bodyCard.classList.toggle('is-voice-line', line.isVoice);
       this.root.style.setProperty('--speaker-accent', line.accentColor);
-      this.portraitEl.innerHTML = getSpeakerPortraitSvg(line.speakerId, line.accentColor);
+      this.portraitEl.innerHTML = getSpeakerPortraitSvg(line.speakerId, line.accentColor, 50);
       this.speakerEl.textContent = line.speakerName;
       this.metaEl.textContent = line.speakerMeta;
       this.metaEl.hidden = line.speakerMeta.length === 0;
       this.textEl.textContent = line.text;
 
-      // Retrigger subtle line fade transition
       this.textEl.classList.remove('is-entering');
       void this.textEl.offsetWidth;
       this.textEl.classList.add('is-entering');
@@ -163,17 +187,37 @@ export class DialogueBar {
       snapshot.choices.forEach((choice, idx) => {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = choice.checkHint ? 'dlg-choice-btn is-check' : 'dlg-choice-btn';
+
+        const spec = choice.checkSpec;
+        const eligibility = spec ? this.callbacks.evaluateCheck(spec) : { canAttempt: true };
+        const isLocked = spec ? !eligibility.canAttempt : false;
+
+        btn.className = spec
+          ? spec.checkType === 'rock'
+            ? 'dlg-choice-btn is-check is-rock-check'
+            : 'dlg-choice-btn is-check'
+          : 'dlg-choice-btn';
+        if (isLocked) {
+          btn.disabled = true;
+          btn.classList.add('is-locked');
+        }
 
         const num = document.createElement('span');
         num.className = 'dlg-choice-num';
         num.textContent = String(idx + 1);
 
-        const label = document.createElement('span');
-        label.className = 'dlg-choice-text';
-        label.textContent = choice.text;
+        const labelWrap = document.createElement('span');
+        labelWrap.className = 'dlg-choice-text';
+        labelWrap.textContent = choice.text;
 
-        btn.append(num, label);
+        if (isLocked && eligibility.reason) {
+          const reason = document.createElement('small');
+          reason.className = 'dlg-choice-lock-reason';
+          reason.textContent = eligibility.reason;
+          labelWrap.appendChild(reason);
+        }
+
+        btn.append(num, labelWrap);
 
         if (choice.tag) {
           const badge = document.createElement('span');
@@ -181,18 +225,26 @@ export class DialogueBar {
           badge.textContent = choice.tag;
           btn.appendChild(badge);
         }
-        if (choice.checkHint) {
+
+        if (spec) {
+          const v = VOICES[spec.voiceId];
+          const lvl = this.callbacks.getVoiceLevel(spec.voiceId);
+          const bonus = this.callbacks.getClueBonus();
+          const modText = bonus > 0 ? `+${lvl + bonus}` : `+${lvl}`;
+          const typeLabel = spec.checkType === 'rock' ? 'أثر صخر' : 'أثر رمل';
           const badge = document.createElement('span');
-          badge.className = 'dlg-choice-badge is-check-tag';
-          badge.textContent = choice.checkHint;
+          badge.className =
+            spec.checkType === 'rock'
+              ? 'dlg-choice-badge is-rock-tag'
+              : 'dlg-choice-badge is-check-tag';
+          badge.textContent = `${v.name} (${modText}) · ${typeLabel} · صعوبة ${spec.difficulty}`;
           btn.appendChild(badge);
         }
 
-        btn.addEventListener('click', () => this.callbacks.onChoose(choice.index));
+        btn.addEventListener('click', () => this.callbacks.onChoose(choice));
         this.choicesEl.appendChild(btn);
       });
     } else {
-      // Scene ended
       this.continueBtn.hidden = false;
       this.continueBtn.textContent = 'العودة للساحة';
       this.continueBtn.onclick = () => {

@@ -610,3 +610,435 @@ body,
     font-size: 0.92rem;
   }
 }
+
+/* ===========================
+   Phase 3: Voices, Council & Dice
+   =========================== */
+.hud-btn-council {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hud-btn-council.has-finjan {
+  border-color: var(--sand);
+}
+
+.finjan-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--sand);
+  color: var(--bait-black);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.dlg-council-btn.has-finjan {
+  border-color: var(--sand);
+  color: var(--sand);
+  background: rgba(217, 183, 124, 0.14);
+}
+
+.dlg-choice-btn.is-rock-check {
+  border-right-color: var(--sand);
+  background: rgba(31, 42, 68, 0.42);
+}
+
+.dlg-choice-btn.is-locked {
+  opacity: 0.56;
+  cursor: not-allowed;
+}
+
+.dlg-choice-lock-reason {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.75rem;
+  color: var(--sand);
+  font-weight: 400;
+}
+
+.dlg-choice-badge.is-rock-tag {
+  background: rgba(31, 42, 68, 0.92);
+  color: var(--sand);
+  border: 1px solid var(--sand);
+}
+
+/* Shared backdrop for Council & Dice overlays */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
+  background: rgba(12, 14, 22, 0.72);
+  backdrop-filter: blur(5px);
+}
+
+.council-card,
+.dice-card {
+  width: 100%;
+  max-height: 90vh;
+  background: rgba(26, 22, 19, 0.97);
+  border: 1px solid rgba(217, 183, 124, 0.45);
+  border-radius: 4px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.7);
+}
+
+.council-card {
+  max-width: 780px;
+}
+
+.council-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 18px 8px;
+  border-bottom: 1px solid rgba(217, 183, 124, 0.16);
+}
+
+.council-title {
+  font-family: var(--font-serif);
+  font-size: 1.48rem;
+  color: var(--bone-white);
+  line-height: 1.2;
+}
+
+.council-subtitle {
+  font-size: 0.84rem;
+  color: var(--bone-muted);
+  margin-top: 2px;
+}
+
+.council-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 9px 18px;
+  background: rgba(31, 42, 68, 0.25);
+  border-bottom: 1px solid rgba(217, 183, 124, 0.14);
+  font-size: 0.88rem;
+}
+
+.council-stat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--bone-muted);
+}
+
+.council-stat strong {
+  color: var(--sand);
+  font-size: 1.02rem;
+}
+
+.council-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px 16px;
+  overflow-y: auto;
+}
+
+.voice-card {
+  --voice-accent: var(--sand);
+  background: rgba(241, 233, 218, 0.04);
+  border: 1px solid rgba(217, 183, 124, 0.22);
+  border-right: 3px solid var(--voice-accent);
+  border-radius: 3px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.voice-card.is-excessive {
+  border-color: rgba(156, 59, 46, 0.8);
+  background: rgba(156, 59, 46, 0.14);
+}
+
+.voice-card-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.voice-portrait {
+  flex: 0 0 auto;
+  display: inline-flex;
+  line-height: 0;
+}
+
+.voice-info {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.voice-name-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.voice-name {
+  font-family: var(--font-serif);
+  font-size: 1.16rem;
+  color: var(--voice-accent);
+}
+
+.voice-level-num {
+  font-size: 0.8rem;
+  color: var(--bone-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.voice-pips {
+  display: flex;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.voice-pip {
+  width: 16px;
+  height: 6px;
+  border-radius: 1px;
+  background: rgba(241, 233, 218, 0.12);
+  border: 1px solid rgba(217, 183, 124, 0.22);
+}
+
+.voice-pip.is-filled {
+  background: var(--voice-accent);
+  border-color: var(--bone-white);
+}
+
+.voice-pip.is-hot {
+  background: var(--sadu-red);
+  border-color: var(--bone-white);
+}
+
+.voice-helps,
+.voice-flaw {
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--bone-white);
+}
+
+.voice-helps span {
+  color: var(--sand);
+  font-weight: 500;
+}
+
+.voice-flaw {
+  color: var(--bone-muted);
+}
+
+.voice-flaw span {
+  color: #E38E7D;
+  font-weight: 500;
+}
+
+.voice-card.is-excessive .voice-flaw {
+  color: #F4C4B8;
+}
+
+.voice-pour-btn {
+  appearance: none;
+  margin-top: auto;
+  padding: 7px 12px;
+  border-radius: 3px;
+  border: 1px solid var(--sand);
+  background: rgba(217, 183, 124, 0.16);
+  color: var(--bone-white);
+  font-family: var(--font-ui);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.voice-pour-btn:hover:not(:disabled) {
+  background: var(--sadu-red);
+  border-color: var(--bone-white);
+}
+
+.voice-pour-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  border-color: rgba(217, 183, 124, 0.25);
+}
+
+.council-checks-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid rgba(217, 183, 124, 0.16);
+  font-size: 0.82rem;
+  color: var(--bone-muted);
+}
+
+.chk-pill {
+  padding: 2px 9px;
+  border-radius: 2px;
+  font-size: 0.78rem;
+  color: var(--bone-white);
+}
+
+.chk-pill.is-ok {
+  background: rgba(145, 118, 54, 0.42);
+  border: 1px solid var(--sand);
+}
+
+.chk-pill.is-fail {
+  background: rgba(156, 59, 46, 0.5);
+  border: 1px solid rgba(241, 233, 218, 0.35);
+}
+
+/* Dice roll overlay */
+.dice-card {
+  max-width: 440px;
+}
+
+.dice-body {
+  padding: 18px 20px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.dice-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: right;
+  width: 100%;
+}
+
+.dice-title {
+  font-family: var(--font-serif);
+  font-size: 1.32rem;
+  color: var(--bone-white);
+}
+
+.dice-kind-badge {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 2px 9px;
+  border-radius: 2px;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.dice-kind-badge.is-sand {
+  background: rgba(156, 59, 46, 0.75);
+  color: var(--bone-white);
+}
+
+.dice-kind-badge.is-rock {
+  background: rgba(31, 42, 68, 0.9);
+  border: 1px solid var(--sand);
+  color: var(--sand);
+}
+
+.dice-tray {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 14px 20px;
+  width: 100%;
+  background: rgba(217, 183, 124, 0.08);
+  border: 1px dashed rgba(217, 183, 124, 0.32);
+  border-radius: 4px;
+}
+
+.die-plus {
+  font-size: 1.5rem;
+  color: var(--sand);
+  font-weight: 700;
+}
+
+.die-slot.is-rolling {
+  animation: dieTumble 130ms linear infinite alternate;
+}
+
+@keyframes dieTumble {
+  from {
+    transform: rotate(-11deg) scale(0.95);
+  }
+  to {
+    transform: rotate(11deg) scale(1.04);
+  }
+}
+
+.dice-math {
+  font-size: 0.96rem;
+  color: var(--bone-white);
+  font-variant-numeric: tabular-nums;
+}
+
+.dice-verdict {
+  font-family: var(--font-serif);
+  font-size: 1.45rem;
+  font-weight: 700;
+  padding: 4px 24px;
+  border-radius: 3px;
+}
+
+.dice-verdict.is-success {
+  background: rgba(217, 183, 124, 0.2);
+  border: 1px solid var(--sand);
+  color: var(--sand);
+}
+
+.dice-verdict.is-fail {
+  background: rgba(156, 59, 46, 0.3);
+  border: 1px solid var(--sadu-red);
+  color: #F4C4B8;
+}
+
+.dice-note {
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--bone-muted);
+  min-height: 1.4em;
+}
+
+.dice-continue-btn {
+  width: 100%;
+}
+
+.dice-continue-btn:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+@media (max-width: 640px) {
+  .council-grid {
+    grid-template-columns: 1fr;
+    padding: 10px 12px;
+  }
+
+  .council-header {
+    padding: 10px 12px 8px;
+  }
+
+  .dialogue-toolbar {
+    flex-wrap: wrap;
+  }
+}

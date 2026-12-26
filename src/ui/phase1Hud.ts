@@ -4,6 +4,7 @@ export interface HudOptions {
   sceneName: string;
   sceneSubtitle: string;
   onOpenDialogue: () => void;
+  onOpenCouncil: () => void;
   onToggleColliders: () => boolean;
   onReset: () => void;
   onZoomIn: () => void;
@@ -12,7 +13,7 @@ export interface HudOptions {
 
 /**
  * واجهة HTML عربية فوق مشهد الثلاثي الأبعاد:
- * بطاقة العنوان، أدوات التجوّل السريعة، زر فتح مشهد الافتتاح، وشريط الحالة.
+ * بطاقة العنوان، أدوات التجوّل السريعة، زر الحديث مع الشيخ، وزر مجلس الراس (بعدّاد الفناجيل).
  */
 export class Phase1Hud {
   private readonly hoverBadge: HTMLElement;
@@ -20,6 +21,7 @@ export class Phase1Hud {
   private readonly statusText: HTMLElement;
   private readonly footerEl: HTMLElement;
   private readonly colliderBtn: HTMLButtonElement;
+  private readonly councilBtn: HTMLButtonElement;
   private readonly toastEl: HTMLElement;
   private toastTimer: number | null = null;
 
@@ -36,6 +38,9 @@ export class Phase1Hud {
       <nav class="hud-controls" aria-label="أدوات المشهد">
         <button type="button" class="hud-btn hud-btn-accent" id="btn-open-dialogue">
           الحديث مع الشيخ
+        </button>
+        <button type="button" class="hud-btn hud-btn-council" id="btn-open-council">
+          مجلس الراس <span class="finjan-badge" id="hud-finjan-badge">2</span>
         </button>
         <button type="button" class="hud-btn" id="btn-toggle-colliders" aria-pressed="false">
           حدود التصادم
@@ -64,9 +69,13 @@ export class Phase1Hud {
     this.footerEl = this.mustQuery('#hud-footer', container);
     this.toastEl = this.mustQuery('#hud-toast', container);
     this.colliderBtn = this.mustQuery('#btn-toggle-colliders', container) as HTMLButtonElement;
+    this.councilBtn = this.mustQuery('#btn-open-council', container) as HTMLButtonElement;
 
     this.mustQuery('#btn-open-dialogue', container).addEventListener('click', () => {
       options.onOpenDialogue();
+    });
+    this.councilBtn.addEventListener('click', () => {
+      options.onOpenCouncil();
     });
     this.colliderBtn.addEventListener('click', () => {
       const visible = options.onToggleColliders();
@@ -81,6 +90,15 @@ export class Phase1Hud {
     this.mustQuery('#btn-zoom-out', container).addEventListener('click', () => {
       options.onZoomOut();
     });
+  }
+
+  public setFinjanCount(count: number): void {
+    const badge = this.councilBtn.querySelector<HTMLElement>('#hud-finjan-badge');
+    if (badge) {
+      badge.textContent = String(count);
+      badge.hidden = count <= 0;
+    }
+    this.councilBtn.classList.toggle('has-finjan', count > 0);
   }
 
   public setDialogueOpen(open: boolean): void {
@@ -106,15 +124,19 @@ export class Phase1Hud {
     this.colliderBtn.classList.toggle('is-active', active);
   }
 
-  public showAdjustedNotice(label: string): void {
-    this.toastEl.textContent = `التوقف عند حافة ${label}`;
+  public showToast(message: string): void {
+    this.toastEl.textContent = message;
     this.toastEl.hidden = false;
     this.toastEl.classList.add('is-visible');
     if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => {
       this.toastEl.classList.remove('is-visible');
       this.toastEl.hidden = true;
-    }, 1800);
+    }, 2300);
+  }
+
+  public showAdjustedNotice(label: string): void {
+    this.showToast(`التوقف عند حافة ${label}`);
   }
 
   public updateStatus(status: PlayerStatus): void {
