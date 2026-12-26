@@ -3,6 +3,7 @@ import type { PlayerStatus } from '../scene/playerController';
 export interface HudOptions {
   sceneName: string;
   sceneSubtitle: string;
+  onOpenDialogue: () => void;
   onToggleColliders: () => boolean;
   onReset: () => void;
   onZoomIn: () => void;
@@ -10,13 +11,14 @@ export interface HudOptions {
 }
 
 /**
- * واجهة HTML عربية مبسطة للمرحلة 1 (بدون شريط الحوار الخاص بالمرحلة 2).
- * تلتزم بخط Amiri للعنوان وTajawal للأزرار وباتجاه RTL ونقش السدو الخفيف.
+ * واجهة HTML عربية فوق مشهد الثلاثي الأبعاد:
+ * بطاقة العنوان، أدوات التجوّل السريعة، زر فتح مشهد الافتتاح، وشريط الحالة.
  */
 export class Phase1Hud {
   private readonly hoverBadge: HTMLElement;
   private readonly hintBanner: HTMLElement;
   private readonly statusText: HTMLElement;
+  private readonly footerEl: HTMLElement;
   private readonly colliderBtn: HTMLButtonElement;
   private readonly toastEl: HTMLElement;
   private toastTimer: number | null = null;
@@ -31,7 +33,10 @@ export class Phase1Hud {
         </div>
       </header>
 
-      <nav class="hud-controls" aria-label="أدوات معاينة المرحلة 1">
+      <nav class="hud-controls" aria-label="أدوات المشهد">
+        <button type="button" class="hud-btn hud-btn-accent" id="btn-open-dialogue">
+          الحديث مع الشيخ
+        </button>
         <button type="button" class="hud-btn" id="btn-toggle-colliders" aria-pressed="false">
           حدود التصادم
         </button>
@@ -47,8 +52,8 @@ export class Phase1Hud {
       <div class="hud-hover-pill" id="hud-hover-label" role="status" aria-live="polite" hidden></div>
       <div class="hud-toast" id="hud-toast" role="status" aria-live="polite" hidden></div>
 
-      <footer class="hud-footer">
-        <div class="hud-hint" id="hud-hint">اضغط على الرمل لتحريك مِطلق</div>
+      <footer class="hud-footer" id="hud-footer">
+        <div class="hud-hint" id="hud-hint">اضغط على الرمل للمشي، أو اضغط على الشيخ عوّاد والشداد المقلوب</div>
         <div class="hud-status" id="hud-status">مِطلق · واقف</div>
       </footer>
     `;
@@ -56,9 +61,13 @@ export class Phase1Hud {
     this.hoverBadge = this.mustQuery('#hud-hover-label', container);
     this.hintBanner = this.mustQuery('#hud-hint', container);
     this.statusText = this.mustQuery('#hud-status', container);
+    this.footerEl = this.mustQuery('#hud-footer', container);
     this.toastEl = this.mustQuery('#hud-toast', container);
     this.colliderBtn = this.mustQuery('#btn-toggle-colliders', container) as HTMLButtonElement;
 
+    this.mustQuery('#btn-open-dialogue', container).addEventListener('click', () => {
+      options.onOpenDialogue();
+    });
     this.colliderBtn.addEventListener('click', () => {
       const visible = options.onToggleColliders();
       this.setColliderToggleState(visible);
@@ -72,6 +81,11 @@ export class Phase1Hud {
     this.mustQuery('#btn-zoom-out', container).addEventListener('click', () => {
       options.onZoomOut();
     });
+  }
+
+  public setDialogueOpen(open: boolean): void {
+    this.footerEl.hidden = open;
+    if (open) this.hoverBadge.hidden = true;
   }
 
   public setHoverLabel(label: string | null): void {

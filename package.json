@@ -4,9 +4,10 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "compile:ink": "node scripts/compile-ink.mjs",
     "dev": "vite",
     "typecheck": "tsc --noEmit",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run compile:ink && tsc --noEmit && vite build",
     "preview": "vite preview"
   },
   "dependencies": {

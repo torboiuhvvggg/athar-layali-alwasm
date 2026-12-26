@@ -1,11 +1,14 @@
 import './style.css';
+import { DialogueEngine } from './dialogue/dialogueEngine';
 import { SheikhTentCanvas2DFallback } from './scene/canvas2dFallback';
 import { SheikhTentScene, type SceneCallbacks } from './scene/sheikhTentScene';
+import { DialogueBar } from './ui/dialogueBar';
 import { Phase1Hud } from './ui/phase1Hud';
 
 interface SceneController {
   setShowColliders(show: boolean): void;
   getShowColliders(): boolean;
+  setInputBlocked(blocked: boolean): void;
   resetViewAndPlayer(): void;
   adjustZoom(delta: number): void;
   getSceneInfo(): { name: string; subtitle: string };
@@ -30,8 +33,30 @@ function bootstrap(): void {
   if (!canvasContainer || !hudContainer) return;
 
   let hud: Phase1Hud | null = null;
+  let dialogueBar: DialogueBar | null = null;
+  const dialogueEngine = new DialogueEngine();
+
+  const openOpeningDialogue = (): void => {
+    const snap = dialogueEngine.startOpening();
+    dialogueBar?.show();
+    dialogueBar?.render(snap);
+  };
+
+  const openKnot = (knotName: string): void => {
+    const snap = dialogueEngine.startKnot(knotName);
+    dialogueBar?.show();
+    dialogueBar?.render(snap);
+  };
+
   const callbacks: SceneCallbacks = {
     onHoverProp: (label) => hud?.setHoverLabel(label),
+    onSelectProp: (propId) => {
+      if (propId === 'sheikh_awwad_npc') {
+        openOpeningDialogue();
+      } else if (propId === 'overturned_saddle_clue') {
+        openKnot('inspect_saddle');
+      }
+    },
     onFirstMove: () => hud?.hideHint(),
     onPlayerStatus: (status) => hud?.updateStatus(status),
     onAdjustedTarget: (hitLabel) => {
@@ -44,7 +69,6 @@ function bootstrap(): void {
     scene = new SheikhTentScene(canvasContainer, callbacks);
   } catch (webglErr) {
     console.warn('WebGL unavailable, falling back to 2D isometric canvas:', webglErr);
-    // Clear any partial canvas left behind before initializing 2D fallback
     canvasContainer.innerHTML = '';
     try {
       scene = new SheikhTentCanvas2DFallback(canvasContainer, callbacks);
@@ -58,6 +82,7 @@ function bootstrap(): void {
   hud = new Phase1Hud(hudContainer, {
     sceneName: info.name,
     sceneSubtitle: info.subtitle,
+    onOpenDialogue: openOpeningDialogue,
     onToggleColliders: () => {
       const next = !scene.getShowColliders();
       scene.setShowColliders(next);
@@ -68,12 +93,44 @@ function bootstrap(): void {
     onZoomOut: () => scene.adjustZoom(-0.14),
   });
 
+  dialogueBar = new DialogueBar(
+    hudContainer,
+    {
+      onContinue: () => {
+        dialogueBar?.render(dialogueEngine.advance());
+      },
+      onChoose: (index) => {
+        dialogueBar?.render(dialogueEngine.choose(index));
+      },
+      onClose: () => {
+        scene.setInputBlocked(false);
+        hud?.setDialogueOpen(false);
+      },
+      onRestart: () => {
+        dialogueBar?.render(dialogueEngine.startOpening());
+      },
+    },
+    (visible) => {
+      scene.setInputBlocked(visible);
+      hud?.setDialogueOpen(visible);
+    }
+  );
+
+  // Start straight into the opening Ink scene as featured in Phase 2
+  openOpeningDialogue();
+
   // Keyboard shortcut (C) to toggle collision wireframes on desktop
   window.addEventListener('keydown', (e) => {
     if (e.key === 'c' || e.key === 'C' || e.key === 'ؤ') {
       const next = !scene.getShowColliders();
       scene.setShowColliders(next);
       hud?.setColliderToggleState(next);
+    } else if ((e.key === ' ' || e.key === 'Enter') && dialogueBar?.isVisible()) {
+      const snap = dialogueEngine.getSnapshot();
+      if (snap.canContinue) {
+        e.preventDefault();
+        dialogueBar.render(dialogueEngine.advance());
+      }
     }
   });
 }

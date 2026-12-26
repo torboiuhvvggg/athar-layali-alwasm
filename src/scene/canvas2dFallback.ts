@@ -117,11 +117,19 @@ export class SheikhTentCanvas2DFallback {
     return { x: dx + camX, z: dz + camZ };
   }
 
-  private findPropAt(pt: Vec2): string | null {
+  private inputBlocked = false;
+
+  public setInputBlocked(blocked: boolean): void {
+    this.inputBlocked = blocked;
+  }
+
+  private findPropAt(pt: Vec2): { id: string; label: string } | null {
     for (const col of this.colliders) {
       if (col.shape.kind === 'circle') {
         const d = Math.hypot(pt.x - col.worldX, pt.z - col.worldZ);
-        if (d <= col.shape.radius + 0.35) return col.label;
+        if (d <= col.shape.radius + 0.35) {
+          return { id: col.id.replace(/_c\d+$/, ''), label: col.label };
+        }
       } else {
         const cos = Math.cos(col.rotationY);
         const sin = Math.sin(col.rotationY);
@@ -133,7 +141,7 @@ export class SheikhTentCanvas2DFallback {
           Math.abs(lx) <= col.shape.halfWidth + 0.35 &&
           Math.abs(lz) <= col.shape.halfDepth + 0.35
         ) {
-          return col.label;
+          return { id: col.id.replace(/_c\d+$/, ''), label: col.label };
         }
       }
     }
@@ -141,8 +149,15 @@ export class SheikhTentCanvas2DFallback {
   }
 
   private onPointerDown = (e: PointerEvent): void => {
+    if (this.inputBlocked) return;
     const rect = this.canvas.getBoundingClientRect();
     const pt = this.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+    const hit = this.findPropAt(pt);
+    if (hit && (hit.id === 'sheikh_awwad_npc' || hit.id === 'overturned_saddle_clue')) {
+      this.callbacks.onSelectProp?.(hit.id);
+      return;
+    }
+
     const res = resolveTargetPoint(pt, this.playerRadius, this.colliders, this.sceneDef.playableBounds);
     this.target = res.pos;
     this.markerPos = res.pos;
@@ -155,14 +170,14 @@ export class SheikhTentCanvas2DFallback {
     if (res.wasAdjusted && res.hitLabel) {
       this.callbacks.onAdjustedTarget?.(res.hitLabel);
     }
-    const label = this.findPropAt(pt);
-    if (label) this.callbacks.onHoverProp?.(label);
+    if (hit) this.callbacks.onHoverProp?.(hit.label);
   };
 
   private onPointerMove = (e: PointerEvent): void => {
+    if (this.inputBlocked) return;
     const rect = this.canvas.getBoundingClientRect();
     const pt = this.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
-    const label = this.findPropAt(pt);
+    const label = this.findPropAt(pt)?.label ?? null;
     if (label !== this.hoveredLabel) {
       this.hoveredLabel = label;
       this.callbacks.onHoverProp?.(label);

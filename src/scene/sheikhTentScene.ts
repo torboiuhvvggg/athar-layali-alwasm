@@ -13,6 +13,7 @@ import { PALETTE, createSandTexture } from './textures';
 
 export interface SceneCallbacks {
   onHoverProp?: (label: string | null) => void;
+  onSelectProp?: (propId: string) => void;
   onFirstMove?: () => void;
   onPlayerStatus?: (status: PlayerStatus) => void;
   onAdjustedTarget?: (hitLabel: string | null) => void;
@@ -365,7 +366,14 @@ export class SheikhTentScene {
     this.pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
   }
 
+  private inputBlocked = false;
+
+  public setInputBlocked(blocked: boolean): void {
+    this.inputBlocked = blocked;
+  }
+
   private readonly onPointerMove = (e: PointerEvent): void => {
+    if (this.inputBlocked) return;
     this.updatePointer(e.clientX, e.clientY);
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
 
@@ -380,9 +388,19 @@ export class SheikhTentScene {
   };
 
   private readonly onPointerDown = (e: PointerEvent): void => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || this.inputBlocked) return;
     this.updatePointer(e.clientX, e.clientY);
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+
+    // Check if the player tapped an interactive story prop directly
+    const propHits = this.raycaster.intersectObjects(this.pickableMeshes, false);
+    if (propHits.length > 0) {
+      const propId = propHits[0].object.userData.propId as string | undefined;
+      if (propId === 'sheikh_awwad_npc' || propId === 'overturned_saddle_clue') {
+        this.callbacks.onSelectProp?.(propId);
+        return;
+      }
+    }
 
     // Always resolve ground intersection so clicking near/on an obstacle walks right up to its edge
     const groundHits = this.raycaster.intersectObject(this.groundPlane, false);
