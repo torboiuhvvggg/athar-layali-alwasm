@@ -1,0 +1,266 @@
+:root {
+  --sand: #D9B77C;
+  --sadu-red: #9C3B2E;
+  --sadu-red-dark: #74281E;
+  --bait-black: #1E1A17;
+  --indigo-night: #1F2A44;
+  --bone-white: #F1E9DA;
+  --bone-muted: rgba(241, 233, 218, 0.72);
+  --surface: rgba(30, 26, 23, 0.84);
+  --border-subtle: rgba(217, 183, 124, 0.3);
+  --font-serif: 'Amiri', 'Traditional Arabic', Georgia, serif;
+  --font-ui: 'Tajawal', 'Segoe UI', Tahoma, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#app {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--indigo-night);
+  color: var(--bone-white);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+#canvas-container {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+#canvas-container canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* HTML RTL overlay above WebGL canvas */
+#hud-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  padding: 18px 22px;
+  direction: rtl;
+}
+
+/* Title badge with traditional Sadu geometric accent strip */
+.hud-header {
+  justify-self: start;
+  align-self: start;
+  pointer-events: auto;
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 3px;
+  overflow: hidden;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 10px 28px rgba(14, 11, 9, 0.45);
+  min-width: 224px;
+}
+
+.sadu-strip {
+  height: 8px;
+  width: 100%;
+  background:
+    linear-gradient(135deg, var(--bone-white) 25%, transparent 25%) -6px 0 / 12px 8px,
+    linear-gradient(225deg, var(--bone-white) 25%, transparent 25%) -6px 0 / 12px 8px,
+    linear-gradient(315deg, var(--bait-black) 25%, transparent 25%) 0 0 / 12px 8px,
+    var(--sadu-red);
+}
+
+.hud-header-body {
+  padding: 10px 16px 12px;
+}
+
+.game-title {
+  font-family: var(--font-serif);
+  font-size: 1.55rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--bone-white);
+}
+
+.scene-subtitle {
+  margin-top: 2px;
+  font-size: 0.85rem;
+  color: var(--sand);
+  font-weight: 500;
+}
+
+/* Compact top-left controls */
+.hud-controls {
+  position: fixed;
+  top: 18px;
+  left: 22px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+  flex-wrap: wrap;
+}
+
+.hud-btn {
+  appearance: none;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface);
+  color: var(--bone-white);
+  font-family: var(--font-ui);
+  font-size: 0.85rem;
+  font-weight: 500;
+  padding: 8px 14px;
+  border-radius: 3px;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: background-color 140ms ease, border-color 140ms ease, transform 120ms ease;
+}
+
+.hud-btn:hover {
+  background: rgba(54, 44, 36, 0.92);
+  border-color: var(--sand);
+}
+
+.hud-btn:active {
+  transform: translateY(1px);
+}
+
+.hud-btn.is-active {
+  background: var(--sadu-red);
+  border-color: var(--bone-white);
+  color: var(--bone-white);
+}
+
+.zoom-group {
+  display: flex;
+  gap: 4px;
+}
+
+.hud-btn-icon {
+  padding: 8px 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* Floating Arabic label when hovering objects in 3D scene */
+.hud-hover-pill {
+  position: fixed;
+  top: 86px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 16px;
+  background: var(--surface);
+  border: 1px solid var(--sand);
+  color: var(--bone-white);
+  font-family: var(--font-serif);
+  font-size: 1.05rem;
+  border-radius: 3px;
+  box-shadow: 0 6px 20px rgba(10, 8, 6, 0.42);
+  white-space: nowrap;
+}
+
+.hud-toast {
+  position: fixed;
+  bottom: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 16px;
+  background: rgba(116, 40, 30, 0.92);
+  border: 1px solid rgba(241, 233, 218, 0.45);
+  color: var(--bone-white);
+  font-size: 0.88rem;
+  border-radius: 3px;
+  transition: opacity 200ms ease;
+}
+
+/* Bottom status & gentle click hint */
+.hud-footer {
+  grid-row: 3;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.hud-hint {
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-right: 3px solid var(--sadu-red);
+  padding: 8px 14px;
+  font-size: 0.92rem;
+  color: var(--bone-white);
+  border-radius: 2px;
+  transition: opacity 420ms ease, transform 420ms ease;
+}
+
+.hud-hint.is-hidden {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.hud-status {
+  background: rgba(30, 26, 23, 0.72);
+  border: 1px solid rgba(217, 183, 124, 0.2);
+  padding: 6px 12px;
+  font-size: 0.8rem;
+  color: var(--bone-muted);
+  border-radius: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  #hud-layer {
+    padding: max(12px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
+  }
+
+  .hud-header {
+    min-width: 0;
+  }
+
+  .game-title {
+    font-size: 1.25rem;
+  }
+
+  .scene-subtitle {
+    font-size: 0.78rem;
+  }
+
+  .hud-controls {
+    position: fixed;
+    top: max(96px, calc(env(safe-area-inset-top) + 84px));
+    left: 14px;
+    right: 14px;
+    justify-content: flex-start;
+  }
+
+  .hud-btn {
+    padding: 7px 11px;
+    font-size: 0.8rem;
+  }
+
+  .hud-hover-pill {
+    top: max(142px, calc(env(safe-area-inset-top) + 130px));
+    font-size: 0.95rem;
+  }
+
+  .hud-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .hud-status {
+    align-self: flex-end;
+  }
+}
