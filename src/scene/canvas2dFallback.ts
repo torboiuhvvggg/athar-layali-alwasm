@@ -265,7 +265,7 @@ export class SheikhTentCanvas2DFallback {
   private drawProp(prop: ScenePropDef): void {
     const ctx = this.ctx;
     const p = this.worldToScreen(prop.x, 0.1, prop.z);
-    const s = this.zoom;
+    const s = this.zoom * (prop.scale ?? 1);
 
     if (prop.modelId === 'bait_al_shaar' || prop.modelId === 'side_tent') {
       ctx.fillStyle = '#241E1A';
@@ -274,14 +274,81 @@ export class SheikhTentCanvas2DFallback {
       ctx.fillRect(p.sx - (prop.modelId === 'bait_al_shaar' ? 56 : 26) * s, p.sy - 30 * s, (prop.modelId === 'bait_al_shaar' ? 112 : 52) * s, 5 * s);
     } else if (prop.modelId.startsWith('npc_')) {
       const color = prop.modelId === 'npc_salem' ? '#5C3C24' : prop.modelId === 'npc_mahra' ? '#9C3B2E' : prop.modelId === 'npc_eid' ? '#5B6254' : '#1E1A17';
-      ctx.fillStyle = color;
+      this.drawHumanSilhouette(p.sx, p.sy, s, color, prop.modelId === 'npc_mahra' ? '#9C3B2E' : PALETTE.boneWhite);
+    } else if (prop.modelId === 'camel_resting' || prop.modelId === 'camel_standing') {
+      const legH = prop.modelId === 'camel_standing' ? 14 * s : 3 * s;
+      ctx.fillStyle = '#A88255';
       ctx.beginPath();
-      ctx.roundRect(p.sx - 8 * s, p.sy - 26 * s, 16 * s, 26 * s, 5 * s);
+      ctx.ellipse(p.sx, p.sy - legH - 7 * s, 18 * s, 10 * s, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = PALETTE.boneWhite;
       ctx.beginPath();
-      ctx.arc(p.sx, p.sy - 30 * s, 6 * s, 0, Math.PI * 2);
+      ctx.ellipse(p.sx, p.sy - legH - 16 * s, 7 * s, 7 * s, 0, 0, Math.PI * 2);
       ctx.fill();
+      // Neck & head
+      ctx.strokeStyle = '#9E784D';
+      ctx.lineWidth = 6 * s;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(p.sx + 13 * s, p.sy - legH - 9 * s);
+      ctx.lineTo(p.sx + 21 * s, p.sy - legH - 22 * s);
+      ctx.stroke();
+      ctx.fillStyle = '#8C6842';
+      ctx.beginPath();
+      ctx.ellipse(p.sx + 24 * s, p.sy - legH - 23 * s, 6 * s, 3.5 * s, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      if (prop.modelId === 'camel_standing') {
+        ctx.strokeStyle = '#7E5E3C';
+        ctx.lineWidth = 3 * s;
+        for (const lx of [-10, -4, 7, 12]) {
+          ctx.beginPath();
+          ctx.moveTo(p.sx + lx * s, p.sy - legH);
+          ctx.lineTo(p.sx + lx * s, p.sy + 2 * s);
+          ctx.stroke();
+        }
+      }
+    } else if (prop.modelId === 'goat_flock') {
+      const offs = [[-12, 2, '#E5DDD0'], [0, -6, '#3D352E'], [13, 3, '#D8CEBF'], [2, 8, '#7A634C']] as const;
+      for (const [ox, oz, col] of offs) {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.ellipse(p.sx + ox * s, p.sy + oz * s - 4 * s, 7 * s, 4.5 * s, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (prop.modelId === 'desert_palm') {
+      ctx.strokeStyle = '#6A4C32';
+      ctx.lineWidth = 5 * s;
+      ctx.beginPath();
+      ctx.moveTo(p.sx, p.sy);
+      ctx.quadraticCurveTo(p.sx + 4 * s, p.sy - 26 * s, p.sx + 2 * s, p.sy - 48 * s);
+      ctx.stroke();
+      ctx.fillStyle = '#566E43';
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.ellipse(p.sx + 2 * s + Math.cos(a) * 14 * s, p.sy - 48 * s + Math.sin(a) * 8 * s, 14 * s, 4.5 * s, a, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (prop.modelId === 'stone_cairn') {
+      ctx.fillStyle = PALETTE.stoneWarm;
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath();
+        ctx.ellipse(p.sx, p.sy - i * 6 * s, (10 - i * 2.5) * s, (5 - i) * s, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (prop.modelId === 'firewood_stack') {
+      ctx.strokeStyle = '#5A3E28';
+      ctx.lineWidth = 4 * s;
+      ctx.beginPath();
+      ctx.moveTo(p.sx - 9 * s, p.sy - 2 * s);
+      ctx.lineTo(p.sx + 9 * s, p.sy - 2 * s);
+      ctx.moveTo(p.sx - 7 * s, p.sy - 6 * s);
+      ctx.lineTo(p.sx + 7 * s, p.sy - 4 * s);
+      ctx.stroke();
+    } else if (prop.modelId === 'water_trough') {
+      ctx.fillStyle = PALETTE.stoneWarm;
+      ctx.fillRect(p.sx - 15 * s, p.sy - 6 * s, 30 * s, 10 * s);
+      ctx.fillStyle = '#395A6B';
+      ctx.fillRect(p.sx - 12 * s, p.sy - 4 * s, 24 * s, 5 * s);
     } else if (prop.modelId === 'abandoned_well') {
       ctx.fillStyle = PALETTE.stoneWarm;
       ctx.beginPath();
@@ -291,8 +358,25 @@ export class SheikhTentCanvas2DFallback {
       ctx.beginPath();
       ctx.ellipse(p.sx, p.sy - 2 * s, 18 * s, 10 * s, 0, 0, Math.PI * 2);
       ctx.fill();
+    } else if (prop.modelId === 'track_pair' || prop.modelId === 'track_heavy') {
+      const dark = prop.modelId === 'track_heavy' ? 'rgba(92, 54, 30, 0.85)' : 'rgba(92, 66, 42, 0.72)';
+      const drawPrint = (ox: number, oy: number) => {
+        ctx.fillStyle = dark;
+        ctx.beginPath();
+        ctx.ellipse(p.sx + ox * s, p.sy + oy * s + 4 * s, 4 * s, 3 * s, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(p.sx + ox * s, p.sy + oy * s - 3 * s, 4.8 * s, 4.2 * s, 0, 0, Math.PI * 2);
+        ctx.fill();
+      };
+      drawPrint(-7, -3);
+      drawPrint(7, 3);
+      if (prop.modelId === 'track_pair') {
+        drawPrint(-2, 7);
+        drawPrint(11, -5);
+      }
     } else if (prop.interactable) {
-      ctx.strokeStyle = prop.modelId === 'track_heavy' || prop.modelId === 'disturbed_sand' ? PALETTE.saduRed : PALETTE.sand;
+      ctx.strokeStyle = prop.modelId === 'disturbed_sand' ? PALETTE.saduRed : PALETTE.sand;
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.ellipse(p.sx, p.sy, 14 * s, 8 * s, 0, 0, Math.PI * 2);
@@ -305,18 +389,47 @@ export class SheikhTentCanvas2DFallback {
     }
   }
 
-  private drawMatar(): void {
+  private drawHumanSilhouette(sx: number, sy: number, s: number, cloakColor: string, headColor: string): void {
     const ctx = this.ctx;
+    // Ground shadow
+    ctx.fillStyle = 'rgba(20, 14, 10, 0.25)';
+    ctx.beginPath();
+    ctx.ellipse(sx, sy + 2 * s, 10 * s, 4.5 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Tapered thobe/cloak
+    ctx.fillStyle = cloakColor;
+    ctx.beginPath();
+    ctx.moveTo(sx - 9 * s, sy);
+    ctx.lineTo(sx - 7 * s, sy - 20 * s);
+    ctx.quadraticCurveTo(sx, sy - 25 * s, sx + 7 * s, sy - 20 * s);
+    ctx.lineTo(sx + 9 * s, sy);
+    ctx.closePath();
+    ctx.fill();
+    // Arms
+    ctx.strokeStyle = cloakColor;
+    ctx.lineWidth = 3.5 * s;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(sx - 7 * s, sy - 19 * s);
+    ctx.lineTo(sx - 10 * s, sy - 9 * s);
+    ctx.moveTo(sx + 7 * s, sy - 19 * s);
+    ctx.lineTo(sx + 10 * s, sy - 9 * s);
+    ctx.stroke();
+    // Head drape
+    ctx.fillStyle = headColor;
+    ctx.beginPath();
+    ctx.arc(sx, sy - 29 * s, 6 * s, 0, Math.PI * 2);
+    ctx.fill();
+    // Face
+    ctx.fillStyle = '#B0825C';
+    ctx.beginPath();
+    ctx.arc(sx, sy - 28 * s, 3.6 * s, 0, Math.PI);
+    ctx.fill();
+  }
+
+  private drawMatar(): void {
     const p = this.worldToScreen(this.position.x, 0, this.position.z);
-    const s = this.zoom;
-    ctx.fillStyle = '#3B2F26';
-    ctx.beginPath();
-    ctx.roundRect(p.sx - 8 * s, p.sy - 26 * s, 16 * s, 26 * s, 5 * s);
-    ctx.fill();
-    ctx.fillStyle = PALETTE.saduRed;
-    ctx.beginPath();
-    ctx.arc(p.sx, p.sy - 30 * s, 6.5 * s, 0, Math.PI * 2);
-    ctx.fill();
+    this.drawHumanSilhouette(p.sx, p.sy, this.zoom, '#3B2F26', PALETTE.saduRed);
   }
 
   public dispose(): void {

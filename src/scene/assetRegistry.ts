@@ -4,7 +4,10 @@ import {
   PALETTE,
   createBaitHairTexture,
   createCarpetTexture,
+  createFootprintTexture,
+  createHandprintSandTexture,
   createSaduPatternTexture,
+  createSmokePuffTexture,
   createSoftShadowTexture,
 } from './textures';
 
@@ -28,6 +31,12 @@ export interface SharedMaterials {
   brass: THREE.MeshStandardMaterial;
   shrub: THREE.MeshStandardMaterial;
   shadowPlane: THREE.MeshBasicMaterial;
+  leftFootTex: THREE.CanvasTexture;
+  rightFootTex: THREE.CanvasTexture;
+  heavyLeftFootTex: THREE.CanvasTexture;
+  heavyRightFootTex: THREE.CanvasTexture;
+  handprintSandTex: THREE.CanvasTexture;
+  smokeTex: THREE.CanvasTexture;
 }
 
 /**
@@ -38,8 +47,20 @@ export function createSharedMaterials(): SharedMaterials {
   const saduTex = createSaduPatternTexture(5, 1);
   const carpetTex = createCarpetTexture();
   const shadowTex = createSoftShadowTexture();
+  const leftFootTex = createFootprintTexture({ foot: 'left', heavy: false });
+  const rightFootTex = createFootprintTexture({ foot: 'right', heavy: false });
+  const heavyLeftFootTex = createFootprintTexture({ foot: 'left', heavy: true });
+  const heavyRightFootTex = createFootprintTexture({ foot: 'right', heavy: true });
+  const handprintSandTex = createHandprintSandTexture();
+  const smokeTex = createSmokePuffTexture();
 
   return {
+    leftFootTex,
+    rightFootTex,
+    heavyLeftFootTex,
+    heavyRightFootTex,
+    handprintSandTex,
+    smokeTex,
     inkLine: new THREE.LineBasicMaterial({
       color: PALETTE.inkLine,
       transparent: true,
@@ -419,6 +440,22 @@ function buildFirepit(mats: SharedMaterials): AnimatedAssetHandle {
     g.add(cup);
   }
 
+  // Soft rising smoke puffs carried gently by the wind
+  const smokePuffs: Array<{ sprite: THREE.Sprite; offset: number }> = [];
+  for (let i = 0; i < 5; i++) {
+    const sMat = new THREE.SpriteMaterial({
+      map: mats.smokeTex,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.35,
+    });
+    const sprite = new THREE.Sprite(sMat);
+    sprite.position.set(0, 0.8 + i * 0.45, 0);
+    sprite.scale.setScalar(0.55 + i * 0.14);
+    g.add(sprite);
+    smokePuffs.push({ sprite, offset: i * 0.2 });
+  }
+
   enableShadows(g);
   return {
     group: g,
@@ -429,6 +466,13 @@ function buildFirepit(mats: SharedMaterials): AnimatedAssetHandle {
       flameInner.scale.set(1 - flicker * 0.3, 1 + flicker * 1.2, 1 + flicker * 0.4);
       flameInner.rotation.y = -elapsed * 2.1;
       fireLight.intensity = 10.5 + flicker * 9.5;
+
+      for (const puff of smokePuffs) {
+        const t = (elapsed * 0.28 + puff.offset) % 1;
+        puff.sprite.position.set(t * 1.25 + Math.sin(elapsed * 1.4 + puff.offset * 6) * 0.16, 0.72 + t * 2.75, t * 0.15);
+        puff.sprite.scale.setScalar(0.65 + t * 1.45);
+        (puff.sprite.material as THREE.SpriteMaterial).opacity = Math.sin(t * Math.PI) * 0.58;
+      }
     },
   };
 }
@@ -599,173 +643,352 @@ function buildAwsajShrub(mats: SharedMaterials): AnimatedAssetHandle {
   return { group: g };
 }
 
-function buildCharacterFigure(
+/**
+ * ينشئ جذع وثوب بشري انسيابي بـ LatheGeometry (أكتاف عريضة وخصر طبيعي وذيل واسع) بدل الأشكال المكعبة/الأسطوانية.
+ */
+function createDrapedThobeGeometry(isFemale = false): THREE.LatheGeometry {
+  const pts = isFemale
+    ? [
+        new THREE.Vector2(0.36, 0.02),
+        new THREE.Vector2(0.31, 0.34),
+        new THREE.Vector2(0.24, 0.72),
+        new THREE.Vector2(0.21, 0.98),
+        new THREE.Vector2(0.25, 1.24),
+        new THREE.Vector2(0.16, 1.36),
+        new THREE.Vector2(0.08, 1.38),
+      ]
+    : [
+        new THREE.Vector2(0.31, 0.06),
+        new THREE.Vector2(0.28, 0.42),
+        new THREE.Vector2(0.22, 0.8),
+        new THREE.Vector2(0.25, 1.08),
+        new THREE.Vector2(0.29, 1.28),
+        new THREE.Vector2(0.16, 1.38),
+        new THREE.Vector2(0.08, 1.4),
+      ];
+  return new THREE.LatheGeometry(pts, 14);
+}
+
+/**
+ * ينشئ مجسم إنسان عربي بملامح وأبعاد طبيعية:
+ * رقبة، وجه بملامح ولحية، أكتاف، ذراعين وساعدين وكفين، رجلين، غترة/شيلة منسدلة، وعقال.
+ */
+function createArticulatedHuman(
   mats: SharedMaterials,
   opts: {
     thobeColor?: string;
     cloakColor: string;
     ghutraColor: string;
     trimColor?: string;
+    skinColor?: string;
+    beardColor?: string;
     hasStaff?: boolean;
-    hasAgal?: boolean;
+    hasLantern?: boolean;
+    hasSatchel?: boolean;
     isFemale?: boolean;
   }
-): AnimatedAssetHandle {
-  const g = new THREE.Group();
-  addContactShadow(g, mats, 0.52, 0.52, 0.015);
-  const body = new THREE.Group();
+): {
+  root: THREE.Group;
+  body: THREE.Group;
+  headGroup: THREE.Group;
+  leftFoot: THREE.Group;
+  rightFoot: THREE.Group;
+  leftArm: THREE.Group;
+  rightArm: THREE.Group;
+  lanternLight?: THREE.PointLight;
+  lanternBulb?: THREE.Mesh;
+} {
+  const root = new THREE.Group();
+  addContactShadow(root, mats, 0.48, 0.48, 0.015);
 
+  const body = new THREE.Group();
+  const skinMat = new THREE.MeshStandardMaterial({
+    color: opts.skinColor ?? '#B0825C',
+    roughness: 0.82,
+  });
   const thobeMat = opts.thobeColor
     ? new THREE.MeshStandardMaterial({ color: opts.thobeColor, roughness: 0.88 })
     : mats.bone;
-  const cloakMat = new THREE.MeshStandardMaterial({ color: opts.cloakColor, roughness: 0.92 });
-  const ghutraMat = new THREE.MeshStandardMaterial({ color: opts.ghutraColor, roughness: 0.88 });
+  const cloakMat = new THREE.MeshStandardMaterial({
+    color: opts.cloakColor,
+    roughness: 0.9,
+    side: THREE.DoubleSide,
+  });
+  const ghutraMat = new THREE.MeshStandardMaterial({
+    color: opts.ghutraColor,
+    roughness: 0.86,
+    side: THREE.DoubleSide,
+  });
 
-  const thobe = new THREE.Mesh(
-    new THREE.CylinderGeometry(opts.isFemale ? 0.23 : 0.24, opts.isFemale ? 0.42 : 0.38, 1.36, 8),
-    thobeMat
-  );
-  thobe.position.y = 0.68;
-  addInkEdges(thobe, mats.inkLine, 35);
+  // Legs & leather sandals pivoted at hips
+  const makeLeg = (x: number): THREE.Group => {
+    const pivot = new THREE.Group();
+    pivot.position.set(x, 0.54, 0);
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.36, 4, 8), thobeMat);
+    leg.position.y = -0.24;
+    pivot.add(leg);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.06, 0.22), mats.woodDark);
+    foot.position.set(0, -0.5, 0.05);
+    pivot.add(foot);
+    return pivot;
+  };
+  const leftFoot = makeLeg(-0.12);
+  const rightFoot = makeLeg(0.12);
+  body.add(leftFoot, rightFoot);
+
+  // Flowing sculpted thobe / abaya
+  const thobe = new THREE.Mesh(createDrapedThobeGeometry(opts.isFemale), thobeMat);
+  thobe.position.y = 0.05;
+  addInkEdges(thobe, mats.inkLine, 42);
   body.add(thobe);
 
-  const cloak = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.3, 0.44, opts.isFemale ? 1.24 : 1.15, 8, 1, false, 0.35, Math.PI * 1.78),
-    cloakMat
+  // Softly draped open bisht / cloak over shoulders & back
+  const cloakGeo = new THREE.CylinderGeometry(
+    opts.isFemale ? 0.29 : 0.31,
+    opts.isFemale ? 0.42 : 0.39,
+    opts.isFemale ? 1.24 : 1.16,
+    12,
+    1,
+    true,
+    0.42,
+    Math.PI * 1.73
   );
-  cloak.position.y = 0.78;
-  cloak.rotation.y = Math.PI * 0.1;
-  addInkEdges(cloak, mats.inkLine, 35);
+  const cloak = new THREE.Mesh(cloakGeo, cloakMat);
+  cloak.position.set(0, 0.78, -0.02);
+  cloak.rotation.y = Math.PI * 0.14;
   body.add(cloak);
 
+  // Rounded sculpted shoulders cap so upper torso reads unmistakably human
+  const shoulders = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.38, 6, 10), cloakMat);
+  shoulders.rotation.z = Math.PI / 2;
+  shoulders.position.set(0, 1.28, -0.01);
+  body.add(shoulders);
+
+  // Optional gold/brown zari collar strips on bisht front
   if (opts.trimColor) {
     const trimMat = new THREE.MeshStandardMaterial({
       color: opts.trimColor,
-      roughness: 0.45,
-      metalness: 0.55,
+      roughness: 0.48,
+      metalness: 0.45,
     });
-    const trimR = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.82, 0.05), trimMat);
-    trimR.position.set(0.11, 0.9, 0.31);
-    const trimL = trimR.clone();
-    trimL.position.x = -0.11;
-    body.add(trimR, trimL);
+    const trimL = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.86, 0.03), trimMat);
+    trimL.position.set(-0.13, 0.88, 0.24);
+    const trimR = trimL.clone();
+    trimR.position.x = 0.13;
+    body.add(trimL, trimR);
   }
 
-  const head = new THREE.Mesh(
-    new THREE.SphereGeometry(0.185, 10, 8),
-    new THREE.MeshStandardMaterial({ color: '#AD805A', roughness: 0.85 })
-  );
-  head.position.y = 1.54;
-  body.add(head);
+  // Articulated arms (upper sleeve + forearm + hand)
+  const makeArm = (side: -1 | 1): THREE.Group => {
+    const arm = new THREE.Group();
+    arm.position.set(side * 0.3, 1.26, 0);
 
-  const wrap = new THREE.Mesh(
-    new THREE.ConeGeometry(opts.isFemale ? 0.31 : 0.28, opts.isFemale ? 0.5 : 0.44, 8),
+    const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.078, 0.28, 4, 8), cloakMat);
+    upper.position.set(side * 0.02, -0.18, 0.02);
+    upper.rotation.z = side * 0.12;
+    arm.add(upper);
+
+    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.058, 0.24, 4, 8), thobeMat);
+    forearm.position.set(side * 0.04, -0.44, 0.07);
+    forearm.rotation.x = -0.25;
+    arm.add(forearm);
+
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.052, 8, 6), skinMat);
+    hand.position.set(side * 0.04, -0.6, 0.11);
+    arm.add(hand);
+
+    return arm;
+  };
+  const leftArm = makeArm(-1);
+  const rightArm = makeArm(1);
+  body.add(leftArm, rightArm);
+
+  // Optional shepherd satchel across chest (for Eid / Matar)
+  if (opts.hasSatchel) {
+    const bag = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 0.09), mats.woodMid);
+    bag.position.set(-0.27, 0.8, 0.15);
+    addInkEdges(bag, mats.inkLine);
+    body.add(bag);
+  }
+
+  // Neck + sculpted head group with eyes, nose hint, and beard
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 1.44, 0);
+
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.085, 0.14, 8), skinMat);
+  neck.position.y = -0.02;
+  headGroup.add(neck);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 12), skinMat);
+  head.scale.set(0.92, 1.06, 0.96);
+  head.position.y = 0.15;
+  headGroup.add(head);
+
+  // Crisp subtle eyes & brows
+  const inkMat = new THREE.MeshBasicMaterial({ color: '#1E1A17' });
+  for (const ex of [-0.055, 0.055]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.016, 6, 6), inkMat);
+    eye.position.set(ex, 0.17, 0.152);
+    headGroup.add(eye);
+  }
+
+  // Beard / mustache for men
+  if (opts.beardColor) {
+    const beardMat = new THREE.MeshStandardMaterial({ color: opts.beardColor, roughness: 0.95 });
+    const beard = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), beardMat);
+    beard.scale.set(1.05, 0.72, 0.72);
+    beard.position.set(0, 0.06, 0.085);
+    headGroup.add(beard);
+  }
+
+  // Softly draped ghutra / shemagh / shayla over head and flowing down back & shoulders
+  const crown = new THREE.Mesh(
+    new THREE.SphereGeometry(0.19, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62),
     ghutraMat
   );
-  wrap.position.set(0, opts.isFemale ? 1.58 : 1.62, -0.02);
-  addInkEdges(wrap, mats.inkLine, 30);
-  body.add(wrap);
+  crown.position.set(0, 0.17, -0.01);
+  headGroup.add(crown);
 
-  if (opts.hasAgal !== false && !opts.isFemale) {
-    const agal = new THREE.Mesh(new THREE.TorusGeometry(0.175, 0.032, 6, 14), mats.charcoal);
+  const backDrape = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.18, 0.34, opts.isFemale ? 0.62 : 0.44, 12, 1, true, Math.PI * 0.52, Math.PI * 0.96),
+    ghutraMat
+  );
+  backDrape.position.set(0, opts.isFemale ? -0.1 : -0.02, -0.02);
+  headGroup.add(backDrape);
+
+  if (opts.isFemale) {
+    const veil = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.175, 0.24, 0.26, 10, 1, true, -0.8, 1.6),
+      ghutraMat
+    );
+    veil.position.set(0, 0.04, 0.03);
+    headGroup.add(veil);
+  } else {
+    const agal = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.028, 6, 18), mats.charcoal);
     agal.rotation.x = Math.PI / 2;
-    agal.position.y = 1.73;
-    body.add(agal);
+    agal.position.set(0, 0.275, -0.01);
+    headGroup.add(agal);
+    const agal2 = agal.clone();
+    agal2.position.y = 0.24;
+    headGroup.add(agal2);
   }
 
+  body.add(headGroup);
+
+  // Staff held neatly in right hand
   if (opts.hasStaff) {
-    const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.032, 1.44, 6), mats.woodMid);
-    staff.position.set(0.42, 0.72, 0.16);
-    staff.rotation.z = -0.06;
-    body.add(staff);
+    rightArm.rotation.x = -0.35;
+    const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 1.56, 7), mats.woodMid);
+    staff.position.set(0.05, -0.32, 0.22);
+    staff.rotation.x = 0.32;
+    rightArm.add(staff);
   }
 
-  g.add(body);
-  enableShadows(g);
+  // Handheld angled brass lantern for Matar
+  let lanternBulb: THREE.Mesh | undefined;
+  let lanternLight: THREE.PointLight | undefined;
+  if (opts.hasLantern) {
+    rightArm.rotation.x = -0.36;
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.012, 5, 10), mats.brass);
+    handle.position.set(0.04, -0.62, 0.14);
+    rightArm.add(handle);
+
+    const frameTop = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.08, 6), mats.charcoal);
+    frameTop.position.set(0.04, -0.69, 0.14);
+    rightArm.add(frameTop);
+
+    lanternBulb = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.085, 0),
+      new THREE.MeshBasicMaterial({ color: '#FFD27D' })
+    );
+    lanternBulb.position.set(0.04, -0.78, 0.14);
+    lanternBulb.visible = false;
+    rightArm.add(lanternBulb);
+
+    lanternLight = new THREE.PointLight('#FFC36B', 0, 14, 1.4);
+    lanternLight.position.set(0.28, 0.92, 0.65);
+    body.add(lanternLight);
+  }
+
+  root.add(body);
+  enableShadows(root);
+
   return {
-    group: g,
+    root,
+    body,
+    headGroup,
+    leftFoot,
+    rightFoot,
+    leftArm,
+    rightArm,
+    lanternLight,
+    lanternBulb,
+  };
+}
+
+function buildCharacterFigure(
+  mats: SharedMaterials,
+  opts: Parameters<typeof createArticulatedHuman>[1]
+): AnimatedAssetHandle {
+  const h = createArticulatedHuman(mats, opts);
+  const phase = Math.random() * Math.PI * 2;
+  return {
+    group: h.root,
     update: (elapsed: number) => {
-      body.position.y = Math.sin(elapsed * 1.6) * 0.016;
+      h.body.position.y = Math.sin(elapsed * 1.55 + phase) * 0.014;
+      h.headGroup.rotation.y = Math.sin(elapsed * 0.65 + phase) * 0.16;
+      if (!opts.hasStaff) {
+        h.rightArm.rotation.x = Math.sin(elapsed * 1.1 + phase) * 0.05;
+      }
+      h.leftArm.rotation.x = Math.cos(elapsed * 1.0 + phase) * 0.04;
     },
   };
 }
 
-function buildTrackPair(_mats: SharedMaterials): AnimatedAssetHandle {
+/**
+ * أثر رجلين مع بعض — طبعات أقدام بشرية حقيقية (يمين ويسار) واضحة وليست خطوطًا.
+ */
+function buildTrackPair(mats: SharedMaterials): AnimatedAssetHandle {
   const g = new THREE.Group();
-  const printMat = new THREE.MeshBasicMaterial({
-    color: '#6A4E2E',
-    transparent: true,
-    opacity: 0.68,
-    depthWrite: false,
-  });
-  const printGeo = new THREE.PlaneGeometry(0.22, 0.42);
-  // Two distinct pairs of tracks walking side by side
-  for (let i = -2; i <= 2; i++) {
-    const p1 = new THREE.Mesh(printGeo, printMat);
-    p1.rotation.x = -Math.PI / 2;
-    p1.position.set(-0.28 + (i % 2 === 0 ? -0.08 : 0.08), 0.02, i * 0.34);
-    g.add(p1);
+  const printGeo = new THREE.PlaneGeometry(0.32, 0.62);
 
-    const p2 = new THREE.Mesh(printGeo, printMat);
-    p2.rotation.x = -Math.PI / 2;
-    p2.scale.set(1.16, 1.12, 1);
-    p2.position.set(0.28 + (i % 2 === 0 ? 0.08 : -0.08), 0.02, i * 0.34 + 0.12);
-    g.add(p2);
+  const lMat1 = new THREE.MeshBasicMaterial({ map: mats.leftFootTex, transparent: true, opacity: 0.92, depthWrite: false });
+  const rMat1 = new THREE.MeshBasicMaterial({ map: mats.rightFootTex, transparent: true, opacity: 0.92, depthWrite: false });
+  const lMat2 = new THREE.MeshBasicMaterial({ map: mats.leftFootTex, transparent: true, opacity: 0.85, depthWrite: false });
+  const rMat2 = new THREE.MeshBasicMaterial({ map: mats.rightFootTex, transparent: true, opacity: 0.85, depthWrite: false });
+
+  // Person A (Fahad — leaner stride on left lane)
+  const stepsA: Array<[number, number, boolean]> = [
+    [-0.44, 0.92, true],
+    [-0.24, 0.3, false],
+    [-0.44, -0.32, true],
+    [-0.24, -0.94, false],
+  ];
+  for (const [x, z, isLeft] of stepsA) {
+    const m = new THREE.Mesh(printGeo, isLeft ? lMat1 : rMat1);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, 0.025, z);
+    g.add(m);
+  }
+
+  // Person B (Salem — slightly wider heavier stride on right lane)
+  const stepsB: Array<[number, number, boolean]> = [
+    [0.24, 0.72, true],
+    [0.46, 0.06, false],
+    [0.24, -0.58, true],
+  ];
+  for (const [x, z, isLeft] of stepsB) {
+    const m = new THREE.Mesh(printGeo, isLeft ? lMat2 : rMat2);
+    m.rotation.x = -Math.PI / 2;
+    m.scale.set(1.16, 1.12, 1);
+    m.position.set(x, 0.026, z);
+    g.add(m);
   }
 
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.76, 0.85, 24),
+    new THREE.RingGeometry(0.95, 1.03, 28),
     new THREE.MeshBasicMaterial({
       color: PALETTE.sand,
-      transparent: true,
-      opacity: 0.38,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    })
-  );
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.025;
-  g.add(ring);
-
-  return {
-    group: g,
-    update: (elapsed: number) => {
-      (ring.material as THREE.MeshBasicMaterial).opacity = 0.25 + Math.sin(elapsed * 2.5) * 0.16;
-    },
-  };
-}
-
-function buildTrackHeavy(mats: SharedMaterials): AnimatedAssetHandle {
-  const g = new THREE.Group();
-  const grooveMat = new THREE.MeshBasicMaterial({
-    color: '#5C4024',
-    transparent: true,
-    opacity: 0.78,
-    depthWrite: false,
-  });
-  const groove = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 1.55), grooveMat);
-  groove.rotation.x = -Math.PI / 2;
-  groove.position.set(0.18, 0.022, 0);
-  g.add(groove);
-
-  for (let i = -1; i <= 1; i++) {
-    const deepPrint = new THREE.Mesh(new THREE.CircleGeometry(0.22, 10), grooveMat);
-    deepPrint.rotation.x = -Math.PI / 2;
-    deepPrint.scale.set(0.9, 1.35, 1);
-    deepPrint.position.set(-0.28, 0.024, i * 0.52);
-    g.add(deepPrint);
-  }
-
-  const moundMat = new THREE.MeshStandardMaterial({ color: '#B08952', roughness: 0.96, flatShading: true });
-  const mound = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.14, 7), moundMat);
-  mound.position.set(-0.55, 0.06, 0.1);
-  addInkEdges(mound, mats.inkLine, 32);
-  g.add(mound);
-
-  const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.76, 0.85, 24),
-    new THREE.MeshBasicMaterial({
-      color: PALETTE.saduRed,
       transparent: true,
       opacity: 0.42,
       side: THREE.DoubleSide,
@@ -773,7 +996,61 @@ function buildTrackHeavy(mats: SharedMaterials): AnimatedAssetHandle {
     })
   );
   ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.026;
+  ring.position.y = 0.028;
+  g.add(ring);
+
+  return {
+    group: g,
+    update: (elapsed: number) => {
+      (ring.material as THREE.MeshBasicMaterial).opacity = 0.25 + Math.sin(elapsed * 2.4) * 0.16;
+    },
+  };
+}
+
+/**
+ * ثقل بالخطوة — طبعات أقدام عميقة وعريضة مغروسة بالرمل مع جرّة جانبية.
+ */
+function buildTrackHeavy(mats: SharedMaterials): AnimatedAssetHandle {
+  const g = new THREE.Group();
+  const printGeo = new THREE.PlaneGeometry(0.38, 0.72);
+  const hl = new THREE.MeshBasicMaterial({ map: mats.heavyLeftFootTex, transparent: true, opacity: 0.96, depthWrite: false });
+  const hr = new THREE.MeshBasicMaterial({ map: mats.heavyRightFootTex, transparent: true, opacity: 0.96, depthWrite: false });
+
+  const steps: Array<[number, number, boolean]> = [
+    [-0.28, 0.85, true],
+    [0.14, 0.28, false],
+    [-0.26, -0.32, true],
+    [0.16, -0.88, false],
+  ];
+  for (const [x, z, isLeft] of steps) {
+    const m = new THREE.Mesh(printGeo, isLeft ? hl : hr);
+    m.rotation.x = -Math.PI / 2;
+    m.rotation.z = isLeft ? 0.1 : -0.1;
+    m.position.set(x, 0.028, z);
+    g.add(m);
+  }
+
+  // Soft curved drag groove in sand beside the deep prints
+  const groove = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.42, 1.85),
+    new THREE.MeshBasicMaterial({ color: '#614122', transparent: true, opacity: 0.34, depthWrite: false })
+  );
+  groove.rotation.x = -Math.PI / 2;
+  groove.position.set(0.54, 0.022, 0);
+  g.add(groove);
+
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.95, 1.04, 28),
+    new THREE.MeshBasicMaterial({
+      color: PALETTE.saduRed,
+      transparent: true,
+      opacity: 0.44,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.03;
   g.add(ring);
 
   return {
@@ -792,14 +1069,14 @@ function buildClueCloth(mats: SharedMaterials): AnimatedAssetHandle {
     roughness: 0.9,
     side: THREE.DoubleSide,
   });
-  const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.42), clothMat);
-  cloth.position.set(0.28, 0.48, 0.22);
+  const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.48), clothMat);
+  cloth.position.set(0.28, 0.5, 0.22);
   cloth.rotation.y = 0.4;
   addInkEdges(cloth, mats.inkLine, 20);
   g.add(cloth);
 
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.66, 0.74, 24),
+    new THREE.RingGeometry(0.68, 0.76, 24),
     new THREE.MeshBasicMaterial({
       color: PALETTE.sand,
       transparent: true,
@@ -815,24 +1092,24 @@ function buildClueCloth(mats: SharedMaterials): AnimatedAssetHandle {
   return {
     group: g,
     update: (elapsed: number) => {
-      cloth.rotation.z = Math.sin(elapsed * 3.2) * 0.14;
+      cloth.rotation.z = Math.sin(elapsed * 3.2) * 0.16;
       (ring.material as THREE.MeshBasicMaterial).opacity = 0.24 + Math.sin(elapsed * 2.4) * 0.16;
     },
   };
 }
 
-function buildClueRing(mats: SharedMaterials): AnimatedAssetHandle {
+function buildClueRing(_mats: SharedMaterials): AnimatedAssetHandle {
   const g = new THREE.Group();
   const silverMat = new THREE.MeshStandardMaterial({
-    color: '#E7EEF5',
-    roughness: 0.2,
-    metalness: 0.92,
-    emissive: '#B8C9DB',
-    emissiveIntensity: 0.35,
+    color: '#EBF2F8',
+    roughness: 0.18,
+    metalness: 0.94,
+    emissive: '#BDD0E4',
+    emissiveIntensity: 0.42,
   });
-  const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.036, 8, 18), silverMat);
+  const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.04, 8, 18), silverMat);
   ringMesh.rotation.x = Math.PI * 0.42;
-  ringMesh.position.set(0, 0.09, 0);
+  ringMesh.position.set(0, 0.1, 0);
   g.add(ringMesh);
 
   const patch = new THREE.Mesh(
@@ -857,7 +1134,6 @@ function buildClueRing(mats: SharedMaterials): AnimatedAssetHandle {
   halo.position.y = 0.028;
   g.add(halo);
 
-  void mats;
   return {
     group: g,
     update: (elapsed: number) => {
@@ -869,9 +1145,8 @@ function buildClueRing(mats: SharedMaterials): AnimatedAssetHandle {
 
 function buildAbandonedWell(mats: SharedMaterials): AnimatedAssetHandle {
   const g = new THREE.Group();
-  addContactShadow(g, mats, 1.9, 1.9, 0.012);
+  addContactShadow(g, mats, 2.0, 2.0, 0.012);
 
-  // Outer stone ring
   const wall = new THREE.Mesh(new THREE.CylinderGeometry(1.42, 1.56, 1.05, 14, 1, true), mats.stone);
   wall.position.y = 0.52;
   addInkEdges(wall, mats.inkLine, 26);
@@ -883,7 +1158,6 @@ function buildAbandonedWell(mats: SharedMaterials): AnimatedAssetHandle {
   addInkEdges(rim, mats.inkLine, 26);
   g.add(rim);
 
-  // Dark pit interior
   const pit = new THREE.Mesh(
     new THREE.CircleGeometry(1.24, 14),
     new THREE.MeshBasicMaterial({ color: '#0A0B10' })
@@ -892,7 +1166,6 @@ function buildAbandonedWell(mats: SharedMaterials): AnimatedAssetHandle {
   pit.position.y = 0.85;
   g.add(pit);
 
-  // Old timber pulley frame
   for (const x of [-1.25, 1.25]) {
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.35, 6), mats.woodDark);
     post.position.set(x, 1.48, 0);
@@ -904,43 +1177,42 @@ function buildAbandonedWell(mats: SharedMaterials): AnimatedAssetHandle {
   addInkEdges(beam, mats.inkLine);
   g.add(beam);
 
-  const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.75, 5), mats.bone);
-  rope.position.set(0, 1.72, 0);
+  const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.25, 5), mats.bone);
+  rope.position.set(0, 1.98, 0);
   g.add(rope);
 
+  // Old hanging wooden bucket
+  const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.17, 0.34, 8), mats.woodMid);
+  bucket.position.set(0, 1.28, 0);
+  addInkEdges(bucket, mats.inkLine, 30);
+  g.add(bucket);
+
   enableShadows(g);
-  return { group: g };
+  return {
+    group: g,
+    update: (elapsed: number) => {
+      bucket.rotation.z = Math.sin(elapsed * 1.4) * 0.05;
+    },
+  };
 }
 
 function buildDisturbedSand(mats: SharedMaterials): AnimatedAssetHandle {
   const g = new THREE.Group();
-  const dirtMat = new THREE.MeshStandardMaterial({
-    color: '#8D6A3B',
-    roughness: 0.98,
-    flatShading: true,
-  });
-  const mound = new THREE.Mesh(new THREE.DodecahedronGeometry(0.72, 0), dirtMat);
-  mound.scale.set(1.2, 0.16, 1.0);
-  mound.position.y = 0.06;
-  addInkEdges(mound, mats.inkLine, 28);
-  g.add(mound);
-
-  // Subtle crimson trace beneath brushed sand
-  const stain = new THREE.Mesh(
-    new THREE.CircleGeometry(0.24, 10),
+  const handDecal = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.75, 1.75),
     new THREE.MeshBasicMaterial({
-      color: PALETTE.saduRedDark,
+      map: mats.handprintSandTex,
       transparent: true,
-      opacity: 0.52,
       depthWrite: false,
+      opacity: 0.94,
     })
   );
-  stain.rotation.x = -Math.PI / 2;
-  stain.position.set(0.18, 0.13, 0.14);
-  g.add(stain);
+  handDecal.rotation.x = -Math.PI / 2;
+  handDecal.position.y = 0.03;
+  g.add(handDecal);
 
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.74, 0.84, 24),
+    new THREE.RingGeometry(0.84, 0.92, 24),
     new THREE.MeshBasicMaterial({
       color: PALETTE.saduRed,
       transparent: true,
@@ -950,13 +1222,13 @@ function buildDisturbedSand(mats: SharedMaterials): AnimatedAssetHandle {
     })
   );
   ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.028;
+  ring.position.y = 0.032;
   g.add(ring);
 
   return {
     group: g,
     update: (elapsed: number) => {
-      (ring.material as THREE.MeshBasicMaterial).opacity = 0.25 + Math.sin(elapsed * 2.5) * 0.18;
+      (ring.material as THREE.MeshBasicMaterial).opacity = 0.24 + Math.sin(elapsed * 2.5) * 0.18;
     },
   };
 }
@@ -1002,8 +1274,272 @@ function buildTrailSignpost(mats: SharedMaterials): AnimatedAssetHandle {
 }
 
 /**
+ * جمل عربي (بارك أو واقف) لإضفاء حياة صحراوية أصيلة على الهجرة.
+ */
+function buildCamel(mats: SharedMaterials, resting: boolean): AnimatedAssetHandle {
+  const g = new THREE.Group();
+  addContactShadow(g, mats, 1.25, 0.72, 0.015);
+
+  const furMat = new THREE.MeshStandardMaterial({
+    color: resting ? '#B89262' : '#C39C6B',
+    roughness: 0.94,
+  });
+  const bellyY = resting ? 0.48 : 1.22;
+
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 0.92, 6, 12), furMat);
+  torso.rotation.z = Math.PI / 2;
+  torso.position.set(0, bellyY, 0);
+  addInkEdges(torso, mats.inkLine, 35);
+  g.add(torso);
+
+  // Hump
+  const hump = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 8), furMat);
+  hump.scale.set(1.15, 0.95, 0.85);
+  hump.position.set(-0.08, bellyY + 0.42, 0);
+  g.add(hump);
+
+  // Red Sadu saddle rug draped over hump
+  const blanket = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.18, 0.88), mats.saduTrim);
+  blanket.position.set(-0.08, bellyY + 0.34, 0);
+  g.add(blanket);
+
+  // Legs
+  if (resting) {
+    for (const [lx, lz] of [
+      [-0.48, 0.36],
+      [-0.48, -0.36],
+      [0.45, 0.36],
+      [0.45, -0.36],
+    ]) {
+      const tucked = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.42, 4, 8), furMat);
+      tucked.rotation.z = Math.PI / 2;
+      tucked.position.set(lx, 0.18, lz);
+      g.add(tucked);
+    }
+  } else {
+    for (const [lx, lz] of [
+      [-0.46, 0.25],
+      [-0.46, -0.25],
+      [0.46, 0.25],
+      [0.46, -0.25],
+    ]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.06, 1.08, 7), furMat);
+      leg.position.set(lx, 0.56, lz);
+      g.add(leg);
+    }
+  }
+
+  // Long graceful curved neck & head
+  const neckPivot = new THREE.Group();
+  neckPivot.position.set(0.68, bellyY + 0.08, 0);
+
+  const neck = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.72, 5, 8), furMat);
+  neck.position.set(0.24, 0.42, 0);
+  neck.rotation.z = -0.38;
+  neckPivot.add(neck);
+
+  const head = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.3, 5, 8), furMat);
+  head.rotation.z = Math.PI / 2 - 0.18;
+  head.position.set(0.56, 0.78, 0);
+  neckPivot.add(head);
+
+  // Ears
+  for (const ez of [-0.09, 0.09]) {
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.12, 5), furMat);
+    ear.position.set(0.45, 0.92, ez);
+    neckPivot.add(ear);
+  }
+  g.add(neckPivot);
+
+  enableShadows(g);
+  const phase = Math.random() * Math.PI * 2;
+  return {
+    group: g,
+    update: (elapsed: number) => {
+      neckPivot.rotation.z = Math.sin(elapsed * 0.9 + phase) * 0.06;
+      hump.scale.y = 0.95 + Math.sin(elapsed * 1.4 + phase) * 0.04;
+    },
+  };
+}
+
+/**
+ * قطيع أغنام وماعز صغير بجانب الراعي عيد.
+ */
+function buildGoatFlock(mats: SharedMaterials): AnimatedAssetHandle {
+  const g = new THREE.Group();
+  const woolColors = ['#EDE4D2', '#3B342D', '#CFC1A8', '#F4EEE2'];
+  const spots: Array<[number, number, number]> = [
+    [-0.65, -0.35, 0.5],
+    [0.15, -0.62, -0.8],
+    [0.72, 0.18, 2.2],
+    [-0.18, 0.52, 1.3],
+  ];
+
+  const heads: THREE.Group[] = [];
+  spots.forEach(([x, z, rot], i) => {
+    const sheep = new THREE.Group();
+    const wMat = new THREE.MeshStandardMaterial({ color: woolColors[i % woolColors.length], roughness: 0.96 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: '#3B2F26', roughness: 0.92 });
+
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.36, 5, 8), wMat);
+    body.rotation.z = Math.PI / 2;
+    body.position.y = 0.44;
+    sheep.add(body);
+
+    for (const [lx, lz] of [
+      [-0.18, 0.12],
+      [-0.18, -0.12],
+      [0.18, 0.12],
+      [0.18, -0.12],
+    ]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.032, 0.34, 6), darkMat);
+      leg.position.set(lx, 0.17, lz);
+      sheep.add(leg);
+    }
+
+    const headPivot = new THREE.Group();
+    headPivot.position.set(0.32, 0.52, 0);
+    const head = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.16, 4, 7), darkMat);
+    head.rotation.z = Math.PI / 2 + 0.35;
+    head.position.set(0.08, -0.02, 0);
+    headPivot.add(head);
+    sheep.add(headPivot);
+    heads.push(headPivot);
+
+    sheep.position.set(x, 0, z);
+    sheep.rotation.y = rot;
+    g.add(sheep);
+  });
+
+  enableShadows(g);
+  void mats;
+  return {
+    group: g,
+    update: (elapsed: number) => {
+      heads.forEach((hp, i) => {
+        hp.rotation.z = Math.sin(elapsed * 1.1 + i * 1.7) * 0.18 - 0.1;
+      });
+    },
+  };
+}
+
+/**
+ * نخلة صحراوية بجذع منحنٍ وسعف يتمايل مع الهوى.
+ */
+function buildDesertPalm(mats: SharedMaterials): AnimatedAssetHandle {
+  const g = new THREE.Group();
+  addContactShadow(g, mats, 1.35, 1.35, 0.015);
+
+  const trunkMat = new THREE.MeshStandardMaterial({ color: '#785A3A', roughness: 0.95 });
+  let curX = 0;
+  let curY = 0;
+  const segs = 7;
+  for (let i = 0; i < segs; i++) {
+    const rBot = 0.25 - i * 0.018;
+    const rTop = 0.22 - i * 0.018;
+    const seg = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, 0.72, 8), trunkMat);
+    seg.position.set(curX, curY + 0.34, 0);
+    seg.rotation.z = -0.08;
+    addInkEdges(seg, mats.inkLine, 36);
+    g.add(seg);
+    curX += 0.08;
+    curY += 0.66;
+  }
+
+  const crown = new THREE.Group();
+  crown.position.set(curX, curY + 0.1, 0);
+
+  const frondMatA = new THREE.MeshStandardMaterial({ color: '#536A42', roughness: 0.9, side: THREE.DoubleSide });
+  const frondMatB = new THREE.MeshStandardMaterial({ color: '#6E7F50', roughness: 0.9, side: THREE.DoubleSide });
+  const count = 9;
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2;
+    const frondWrap = new THREE.Group();
+    frondWrap.rotation.y = angle;
+    const blade = new THREE.Mesh(new THREE.ConeGeometry(0.32, 2.35, 4), i % 2 === 0 ? frondMatA : frondMatB);
+    blade.scale.set(0.55, 1, 1.0);
+    blade.rotation.z = -1.12 - (i % 3) * 0.12;
+    blade.position.set(1.02, -0.18 + (i % 2) * 0.16, 0);
+    frondWrap.add(blade);
+    crown.add(frondWrap);
+  }
+  g.add(crown);
+
+  enableShadows(g);
+  const phase = Math.random() * Math.PI * 2;
+  return {
+    group: g,
+    update: (elapsed: number) => {
+      crown.rotation.z = Math.sin(elapsed * 1.15 + phase) * 0.055;
+      crown.rotation.x = Math.cos(elapsed * 0.85 + phase) * 0.035;
+    },
+  };
+}
+
+/**
+ * رجم صحراوي (علامة طريق من حجارة مصفوفة).
+ */
+function buildStoneCairn(mats: SharedMaterials): AnimatedAssetHandle {
+  const g = new THREE.Group();
+  const layers: Array<[number, number, number]> = [
+    [0.55, 0.24, 0.12],
+    [0.42, 0.22, 0.34],
+    [0.3, 0.2, 0.54],
+    [0.19, 0.17, 0.72],
+  ];
+  for (const [r, h, y] of layers) {
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), mats.stone);
+    rock.scale.set(1.05, h / r, 0.95);
+    rock.position.y = y;
+    rock.rotation.y = y * 4.2;
+    addInkEdges(rock, mats.inkLine, 22);
+    g.add(rock);
+  }
+  enableShadows(g);
+  return { group: g };
+}
+
+function buildFirewoodStack(mats: SharedMaterials): AnimatedAssetHandle {
+  const g = new THREE.Group();
+  const logs: Array<[number, number, number]> = [
+    [-0.14, 0.08, 0.06],
+    [0.14, 0.08, -0.05],
+    [0.0, 0.08, 0.24],
+    [-0.08, 0.22, 0.08],
+    [0.1, 0.22, 0.02],
+  ];
+  for (const [x, y, z] of logs) {
+    const log = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.96, 6), mats.woodDark);
+    log.rotation.z = Math.PI / 2;
+    log.position.set(x, y, z);
+    addInkEdges(log, mats.inkLine, 32);
+    g.add(log);
+  }
+  enableShadows(g);
+  return { group: g };
+}
+
+function buildWaterTrough(mats: SharedMaterials): AnimatedAssetHandle {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.42, 0.68), mats.stone);
+  body.position.y = 0.21;
+  addInkEdges(body, mats.inkLine);
+  g.add(body);
+
+  const inner = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.3, 0.46),
+    new THREE.MeshStandardMaterial({ color: '#395A6B', roughness: 0.22, metalness: 0.35 })
+  );
+  inner.rotation.x = -Math.PI / 2;
+  inner.position.y = 0.43;
+  g.add(inner);
+
+  enableShadows(g);
+  return { group: g };
+}
+
+/**
  * المصنع المركزي لمجسمات المشهد (Placeholder Registry).
- * عند توفير ملفات glTF لاحقًا، يمكن ربطها مباشرة حسب `modelId` دون تغيير كود المشهد أو التصادم.
  */
 export function buildPropAsset(modelId: PropModelId, mats: SharedMaterials): AnimatedAssetHandle {
   switch (modelId) {
@@ -1034,6 +1570,7 @@ export function buildPropAsset(modelId: PropModelId, mats: SharedMaterials): Ani
         cloakColor: PALETTE.baitBlack,
         ghutraColor: PALETTE.boneWhite,
         trimColor: '#C79B4B',
+        beardColor: '#DDD6CA',
         hasStaff: true,
       });
     case 'npc_salem':
@@ -1041,6 +1578,7 @@ export function buildPropAsset(modelId: PropModelId, mats: SharedMaterials): Ani
         cloakColor: '#5C3C24',
         ghutraColor: '#D6C8B0',
         trimColor: '#8A6340',
+        beardColor: '#2B211A',
       });
     case 'npc_mahra':
       return buildCharacterFigure(mats, {
@@ -1054,7 +1592,9 @@ export function buildPropAsset(modelId: PropModelId, mats: SharedMaterials): Ani
         thobeColor: '#C8BB9F',
         cloakColor: '#5B6254',
         ghutraColor: PALETTE.boneWhite,
+        beardColor: '#5A4E43',
         hasStaff: true,
+        hasSatchel: true,
       });
     case 'track_pair':
       return buildTrackPair(mats);
@@ -1070,79 +1610,54 @@ export function buildPropAsset(modelId: PropModelId, mats: SharedMaterials): Ani
       return buildDisturbedSand(mats);
     case 'trail_signpost':
       return buildTrailSignpost(mats);
+    case 'camel_resting':
+      return buildCamel(mats, true);
+    case 'camel_standing':
+      return buildCamel(mats, false);
+    case 'goat_flock':
+      return buildGoatFlock(mats);
+    case 'desert_palm':
+      return buildDesertPalm(mats);
+    case 'stone_cairn':
+      return buildStoneCairn(mats);
+    case 'firewood_stack':
+      return buildFirewoodStack(mats);
+    case 'water_trough':
+      return buildWaterTrough(mats);
   }
 }
 
 /**
- * مجسم مطر (اللاعب) — قصاص أثر كبير بالسن مع فانوس يدوي مايل يضيء حفر الرمل بالليل.
+ * مجسم مطر (اللاعب) — إنسان بأبعاد طبيعية وذراعين ورجلين وفانوس يدوي مايل.
  */
 export function buildMatarCharacter(mats: SharedMaterials): {
   root: THREE.Group;
   body: THREE.Group;
-  leftFoot: THREE.Mesh;
-  rightFoot: THREE.Mesh;
+  leftFoot: THREE.Object3D;
+  rightFoot: THREE.Object3D;
+  leftArm: THREE.Object3D;
+  rightArm: THREE.Object3D;
   lanternLight: THREE.PointLight;
   lanternBulb: THREE.Mesh;
 } {
-  const root = new THREE.Group();
-  root.name = 'matar_player';
-  addContactShadow(root, mats, 0.56, 0.56, 0.018);
+  const h = createArticulatedHuman(mats, {
+    cloakColor: '#3B2F26',
+    ghutraColor: PALETTE.saduRed,
+    trimColor: '#B5894B',
+    beardColor: '#B9B0A4',
+    hasSatchel: true,
+    hasLantern: true,
+  });
+  h.root.name = 'matar_player';
 
-  const body = new THREE.Group();
-
-  const leftFoot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.26), mats.woodDark);
-  leftFoot.position.set(-0.12, 0.04, 0.02);
-  const rightFoot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.26), mats.woodDark);
-  rightFoot.position.set(0.12, 0.04, -0.02);
-  body.add(leftFoot, rightFoot);
-
-  const thobe = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 1.32, 8), mats.bone);
-  thobe.position.y = 0.72;
-  addInkEdges(thobe, mats.inkLine, 35);
-  body.add(thobe);
-
-  const cloakMat = new THREE.MeshStandardMaterial({ color: '#3B2F26', roughness: 0.92 });
-  const cloak = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.4, 0.98, 8), cloakMat);
-  cloak.position.set(0, 0.92, -0.02);
-  addInkEdges(cloak, mats.inkLine, 35);
-  body.add(cloak);
-
-  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.28, 0.1, 8), mats.woodDark);
-  belt.position.y = 0.85;
-  body.add(belt);
-
-  const head = new THREE.Mesh(
-    new THREE.SphereGeometry(0.185, 10, 8),
-    new THREE.MeshStandardMaterial({ color: '#A17450', roughness: 0.85 })
-  );
-  head.position.y = 1.54;
-  body.add(head);
-
-  const ghutra = new THREE.Mesh(new THREE.ConeGeometry(0.27, 0.42, 8), mats.saduSolid);
-  ghutra.position.set(0, 1.6, -0.02);
-  addInkEdges(ghutra, mats.inkLine, 28);
-  body.add(ghutra);
-
-  const agal = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.032, 6, 14), mats.charcoal);
-  agal.rotation.x = Math.PI / 2;
-  agal.position.y = 1.7;
-  body.add(agal);
-
-  // Handheld angled brass lantern for raking light over night sand tracks
-  const lanternBulb = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.095, 0),
-    new THREE.MeshBasicMaterial({ color: '#FFD27D' })
-  );
-  lanternBulb.position.set(0.38, 0.88, 0.34);
-  lanternBulb.visible = false;
-  body.add(lanternBulb);
-
-  const lanternLight = new THREE.PointLight('#FFC36B', 0, 12, 1.45);
-  lanternLight.position.set(0.55, 0.85, 0.65);
-  body.add(lanternLight);
-
-  root.add(body);
-  enableShadows(root);
-
-  return { root, body, leftFoot, rightFoot, lanternLight, lanternBulb };
+  return {
+    root: h.root,
+    body: h.body,
+    leftFoot: h.leftFoot,
+    rightFoot: h.rightFoot,
+    leftArm: h.leftArm,
+    rightArm: h.rightArm,
+    lanternLight: h.lanternLight!,
+    lanternBulb: h.lanternBulb!,
+  };
 }

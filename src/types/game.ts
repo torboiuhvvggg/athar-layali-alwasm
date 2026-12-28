@@ -96,7 +96,14 @@ export type PropModelId =
   | 'clue_ring'
   | 'abandoned_well'
   | 'disturbed_sand'
-  | 'trail_signpost';
+  | 'trail_signpost'
+  | 'camel_resting'
+  | 'camel_standing'
+  | 'goat_flock'
+  | 'desert_palm'
+  | 'stone_cairn'
+  | 'firewood_stack'
+  | 'water_trough';
 
 export interface ScenePropDef {
   id: string;

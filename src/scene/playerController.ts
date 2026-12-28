@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { ResolvedCollider, SceneDef, Vec2 } from '../types/game';
 import { resolveCirclePosition, resolveTargetPoint } from './collision';
-import { PALETTE } from './textures';
+import { PALETTE, createFootprintTexture } from './textures';
 
 interface Footprint {
   mesh: THREE.Mesh;
@@ -16,8 +16,18 @@ export interface PlayerStatus {
   lastHitLabel: string | null;
 }
 
+export interface MatarModelRefs {
+  root: THREE.Group;
+  body: THREE.Group;
+  leftFoot: THREE.Object3D;
+  rightFoot: THREE.Object3D;
+  leftArm?: THREE.Object3D;
+  rightArm?: THREE.Object3D;
+}
+
 /**
- * يتحكم في حركة مِطلق بالضغط على الأرض مع حل التصادم السلس وترك أثر أقدام يتلاشى في الرمل.
+ * يتحكم في حركة مطر بالضغط على الأرض مع حل التصادم السلس،
+ * وحركة ذراعين ورجلين طبيعية، وطبعات أقدام حقيقية (يمين/يسار) تتلاشى بالرمل.
  */
 export class PlayerController {
   public readonly radius = 0.44;
@@ -40,24 +50,22 @@ export class PlayerController {
   private markerWasAdjusted = false;
 
   private readonly footprints: Footprint[] = [];
-  private readonly footprintGeo = new THREE.PlaneGeometry(0.16, 0.3);
+  private readonly footprintGeo = new THREE.PlaneGeometry(0.28, 0.52);
+  private readonly leftFootTex: THREE.CanvasTexture;
+  private readonly rightFootTex: THREE.CanvasTexture;
 
   constructor(
     private readonly sceneObj: THREE.Scene,
-    private readonly model: {
-      root: THREE.Group;
-      body: THREE.Group;
-      leftFoot: THREE.Mesh;
-      rightFoot: THREE.Mesh;
-    },
+    private readonly model: MatarModelRefs,
     private readonly sceneDef: SceneDef,
     private readonly colliders: ResolvedCollider[]
   ) {
     this.position = { x: sceneDef.playerSpawn.x, z: sceneDef.playerSpawn.z };
     this.facingY = sceneDef.playerSpawn.facingY;
+    this.leftFootTex = createFootprintTexture({ foot: 'left' });
+    this.rightFootTex = createFootprintTexture({ foot: 'right' });
     this.applyTransform();
 
-    // Target click ripple marker on sand
     this.markerGroup = new THREE.Group();
     this.markerRing = new THREE.Mesh(
       new THREE.RingGeometry(0.28, 0.38, 24),
@@ -117,8 +125,10 @@ export class PlayerController {
     (this.markerInner.material as THREE.MeshBasicMaterial).opacity = 0;
     this.model.body.position.y = 0;
     this.model.body.rotation.z = 0;
-    this.model.leftFoot.position.z = 0.02;
-    this.model.rightFoot.position.z = -0.02;
+    this.model.leftFoot.rotation.x = 0;
+    this.model.rightFoot.rotation.x = 0;
+    if (this.model.leftArm) this.model.leftArm.rotation.x = 0;
+    if (this.model.rightArm) this.model.rightArm.rotation.x = -0.35;
     this.applyTransform();
   }
 
@@ -156,25 +166,19 @@ export class PlayerController {
         const dirX = dx / dist;
         const dirZ = dz / dist;
 
-        const desired = {
-          x: this.position.x + dirX * step,
-          z: this.position.z + dirZ * step,
-        };
-
+        const prevX = this.position.x;
+        const prevZ = this.position.z;
         const solved = resolveCirclePosition(
-          desired,
+          { x: prevX + dirX * step, z: prevZ + dirZ * step },
           this.radius,
           this.colliders,
           this.sceneDef.playableBounds
         );
 
-        const prevX = this.position.x;
-        const prevZ = this.position.z;
         const movedDist = Math.hypot(solved.pos.x - prevX, solved.pos.z - prevZ);
         this.position = solved.pos;
         this.lastHitLabel = solved.collided ? solved.hitLabel : null;
 
-        // Smoothly turn Mutlaq toward actual movement direction (or target direction)
         const desiredFacing =
           movedDist > 0.002
             ? Math.atan2(solved.pos.x - prevX, solved.pos.z - prevZ)
@@ -184,7 +188,6 @@ export class PlayerController {
         while (diffAngle < -Math.PI) diffAngle += Math.PI * 2;
         this.facingY += diffAngle * Math.min(1, dt * 11);
 
-        // If blocked straight on against an obstacle for a moment, stop gracefully instead of jittering
         if (movedDist < step * 0.14) {
           this.stuckTimer += dt;
           if (this.stuckTimer > 0.28) {
@@ -196,29 +199,36 @@ export class PlayerController {
           this.walkPhase += movedDist * 5.2;
           this.stepAccum += movedDist;
 
-          // Spawn tracker footprints on sand while moving
-          if (this.stepAccum >= 0.62) {
+          if (this.stepAccum >= 0.58) {
             this.stepAccum = 0;
             this.spawnFootprint();
           }
         }
 
-        // Stride bob and foot swing
-        this.model.body.position.y = Math.abs(Math.sin(this.walkPhase)) * 0.095;
-        this.model.body.rotation.z = Math.sin(this.walkPhase) * 0.032;
-        this.model.leftFoot.position.z = Math.sin(this.walkPhase) * 0.16;
-        this.model.rightFoot.position.z = -Math.sin(this.walkPhase) * 0.16;
+        const swing = Math.sin(this.walkPhase);
+        this.model.body.position.y = Math.abs(swing) * 0.075;
+        this.model.body.rotation.z = swing * 0.025;
+        this.model.leftFoot.rotation.x = swing * 0.42;
+        this.model.rightFoot.rotation.x = -swing * 0.42;
+        if (this.model.leftArm) this.model.leftArm.rotation.x = -swing * 0.36;
+        // Right arm holds the lantern steady with slight natural bob
+        if (this.model.rightArm) this.model.rightArm.rotation.x = -0.36 + swing * 0.1;
       }
     } else {
-      // Gentle idle breathing
       this.model.body.position.y = THREE.MathUtils.lerp(
         this.model.body.position.y,
-        Math.sin(elapsed * 2.0) * 0.015,
+        Math.sin(elapsed * 1.9) * 0.014,
         Math.min(1, dt * 8)
       );
       this.model.body.rotation.z = THREE.MathUtils.lerp(this.model.body.rotation.z, 0, Math.min(1, dt * 8));
-      this.model.leftFoot.position.z = THREE.MathUtils.lerp(this.model.leftFoot.position.z, 0.02, Math.min(1, dt * 8));
-      this.model.rightFoot.position.z = THREE.MathUtils.lerp(this.model.rightFoot.position.z, -0.02, Math.min(1, dt * 8));
+      this.model.leftFoot.rotation.x = THREE.MathUtils.lerp(this.model.leftFoot.rotation.x, 0, Math.min(1, dt * 8));
+      this.model.rightFoot.rotation.x = THREE.MathUtils.lerp(this.model.rightFoot.rotation.x, 0, Math.min(1, dt * 8));
+      if (this.model.leftArm) {
+        this.model.leftArm.rotation.x = THREE.MathUtils.lerp(this.model.leftArm.rotation.x, 0, Math.min(1, dt * 8));
+      }
+      if (this.model.rightArm) {
+        this.model.rightArm.rotation.x = THREE.MathUtils.lerp(this.model.rightArm.rotation.x, -0.36, Math.min(1, dt * 8));
+      }
     }
 
     this.applyTransform();
@@ -232,26 +242,28 @@ export class PlayerController {
   }
 
   private spawnFootprint(): void {
-    const side = this.nextLeftStep ? -0.13 : 0.13;
+    const isLeft = this.nextLeftStep;
+    const side = isLeft ? -0.14 : 0.14;
     this.nextLeftStep = !this.nextLeftStep;
 
     const fx = this.position.x + Math.cos(this.facingY) * side;
     const fz = this.position.z - Math.sin(this.facingY) * side;
 
     const mat = new THREE.MeshBasicMaterial({
-      color: PALETTE.sandShadow,
+      map: isLeft ? this.leftFootTex : this.rightFootTex,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.78,
       depthWrite: false,
     });
     const mesh = new THREE.Mesh(this.footprintGeo, mat);
     mesh.rotation.x = -Math.PI / 2;
-    mesh.rotation.z = -this.facingY;
-    mesh.position.set(fx, 0.016, fz);
+    // Rotate flat plane so toes (+Y on UV) point in Matar's facing direction
+    mesh.rotation.z = this.facingY + Math.PI;
+    mesh.position.set(fx, 0.02, fz);
     this.sceneObj.add(mesh);
 
-    this.footprints.push({ mesh, age: 0, maxAge: 5.5 });
-    if (this.footprints.length > 26) {
+    this.footprints.push({ mesh, age: 0, maxAge: 7.5 });
+    if (this.footprints.length > 30) {
       const oldest = this.footprints.shift();
       if (oldest) {
         this.sceneObj.remove(oldest.mesh);
@@ -270,7 +282,7 @@ export class PlayerController {
         this.footprints.splice(i, 1);
       } else {
         const ratio = 1 - fp.age / fp.maxAge;
-        (fp.mesh.material as THREE.MeshBasicMaterial).opacity = 0.42 * ratio;
+        (fp.mesh.material as THREE.MeshBasicMaterial).opacity = 0.78 * ratio;
       }
     }
   }
@@ -285,13 +297,17 @@ export class PlayerController {
 
     const scaleBase = this.markerWasAdjusted ? 0.92 : 1.0;
     const ringScale = scaleBase + Math.min(0.45, this.markerAge * 0.65) * 0.32;
-    this.markerRing.scale.setScalar(this.target ? scaleBase + Math.sin(this.markerAge * 5) * 0.08 : ringScale);
+    this.markerRing.scale.setScalar(
+      this.target ? scaleBase + Math.sin(this.markerAge * 5) * 0.08 : ringScale
+    );
     (this.markerRing.material as THREE.MeshBasicMaterial).opacity = pulse * (this.target ? 0.72 : 0.6);
     (this.markerInner.material as THREE.MeshBasicMaterial).opacity = pulse * 0.75;
   }
 
   public dispose(): void {
     this.footprintGeo.dispose();
+    this.leftFootTex.dispose();
+    this.rightFootTex.dispose();
     for (const fp of this.footprints) {
       this.sceneObj.remove(fp.mesh);
       (fp.mesh.material as THREE.MeshBasicMaterial).dispose();

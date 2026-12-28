@@ -267,3 +267,145 @@ export function createSoftShadowTexture(): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   return tex;
 }
+
+/**
+ * يرسم طبع قدم حقيقية في الرمل (عقب + قوس + مشط + أصابع) بحافة رمل مضيئة وظل داخلي عميق.
+ */
+export function createFootprintTexture(opts: {
+  foot: 'left' | 'right';
+  heavy?: boolean;
+}): THREE.CanvasTexture {
+  const [canvas, ctx] = createCanvas(128, 256);
+  ctx.clearRect(0, 0, 128, 256);
+
+  ctx.save();
+  if (opts.foot === 'right') {
+    ctx.translate(128, 0);
+    ctx.scale(-1, 1);
+  }
+
+  const deepAlpha = opts.heavy ? 0.88 : 0.7;
+  const rimAlpha = opts.heavy ? 0.62 : 0.36;
+  const sx = opts.heavy ? 1.12 : 1.0;
+
+  // Raised sunlit sand rim around the heel and ball
+  ctx.fillStyle = `rgba(241, 224, 184, ${rimAlpha})`;
+  ctx.beginPath();
+  ctx.ellipse(64, 198, 28 * sx, 34, 0.04, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(62, 106, 36 * sx, 44, -0.08, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Deep shadow gradient for heel depression
+  const heelGrad = ctx.createRadialGradient(66, 198, 4, 64, 198, 28 * sx);
+  heelGrad.addColorStop(0, `rgba(54, 34, 15, ${deepAlpha})`);
+  heelGrad.addColorStop(0.68, `rgba(82, 54, 24, ${deepAlpha * 0.72})`);
+  heelGrad.addColorStop(1, 'rgba(82, 54, 24, 0)');
+  ctx.fillStyle = heelGrad;
+  ctx.beginPath();
+  ctx.ellipse(64, 198, 24 * sx, 30, 0.04, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Curved narrow arch connector (makes it unmistakably human!)
+  ctx.fillStyle = `rgba(82, 54, 24, ${deepAlpha * 0.45})`;
+  ctx.beginPath();
+  ctx.ellipse(76, 154, 13 * sx, 28, 0.14, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Forefoot / ball depression
+  const ballGrad = ctx.createRadialGradient(60, 112, 6, 62, 112, 34 * sx);
+  ballGrad.addColorStop(0, `rgba(48, 30, 13, ${deepAlpha})`);
+  ballGrad.addColorStop(0.7, `rgba(82, 54, 24, ${deepAlpha * 0.76})`);
+  ballGrad.addColorStop(1, 'rgba(82, 54, 24, 0)');
+  ctx.fillStyle = ballGrad;
+  ctx.beginPath();
+  ctx.ellipse(62, 110, 31 * sx, 36, -0.08, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Five distinct toe impressions (big toe on inner side)
+  const toes: Array<[number, number, number, number]> = [
+    [82, 52, 12.5, 16.5], // big toe
+    [60, 48, 9.2, 13],
+    [44, 54, 8.2, 11.5],
+    [31, 64, 7.2, 10],
+    [22, 77, 6.2, 8.5],
+  ];
+  for (const [tx, ty, rx, ry] of toes) {
+    ctx.fillStyle = `rgba(241, 224, 184, ${rimAlpha * 0.7})`;
+    ctx.beginPath();
+    ctx.ellipse(tx, ty - 2, rx * sx + 2, ry + 2, -0.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = `rgba(46, 28, 12, ${deepAlpha * 0.92})`;
+    ctx.beginPath();
+    ctx.ellipse(tx, ty, rx * sx, ry, -0.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * يرسم أثر كفوف ومحو متعجل بالرمل حول القليب المهجور.
+ */
+export function createHandprintSandTexture(): THREE.CanvasTexture {
+  const [canvas, ctx] = createCanvas(256, 256);
+  ctx.clearRect(0, 0, 256, 256);
+
+  // Brushed palm streaks in sand
+  for (let i = 0; i < 6; i++) {
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(72, 46, 20, 0.36)' : 'rgba(241, 224, 184, 0.25)';
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(35 + i * 16, 175 + i * 4);
+    ctx.quadraticCurveTo(120, 110 + i * 10, 210 - i * 10, 82 + i * 14);
+    ctx.stroke();
+  }
+
+  // Distinct palm + 5 finger press marks
+  ctx.fillStyle = 'rgba(54, 34, 15, 0.56)';
+  ctx.beginPath();
+  ctx.ellipse(122, 150, 34, 30, -0.25, 0, Math.PI * 2);
+  ctx.fill();
+  const fingers: Array<[number, number, number, number, number]> = [
+    [164, 146, 10, 22, 0.75],
+    [138, 100, 9, 25, 0.15],
+    [118, 92, 9, 27, -0.05],
+    [98, 98, 8.5, 24, -0.22],
+    [82, 114, 7.5, 19, -0.45],
+  ];
+  for (const [fx, fy, rx, ry, rot] of fingers) {
+    ctx.beginPath();
+    ctx.ellipse(fx, fy, rx, ry, rot, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Subtle dark crimson spot partially buried under sand
+  const blood = ctx.createRadialGradient(148, 172, 4, 148, 172, 26);
+  blood.addColorStop(0, 'rgba(118, 30, 22, 0.66)');
+  blood.addColorStop(1, 'rgba(118, 30, 22, 0)');
+  ctx.fillStyle = blood;
+  ctx.fillRect(110, 140, 80, 70);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createSmokePuffTexture(): THREE.CanvasTexture {
+  const [canvas, ctx] = createCanvas(96, 96);
+  const g = ctx.createRadialGradient(48, 48, 6, 48, 48, 46);
+  g.addColorStop(0, 'rgba(222, 214, 200, 0.48)');
+  g.addColorStop(0.55, 'rgba(176, 168, 156, 0.18)');
+  g.addColorStop(1, 'rgba(176, 168, 156, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 96, 96);
+  return new THREE.CanvasTexture(canvas);
+}
+

@@ -40,6 +40,18 @@ export class SheikhTentScene {
   private readonly mats: SharedMaterials;
 
   private readonly worldPropsGroup = new THREE.Group();
+  private readonly breadcrumbGroup = new THREE.Group();
+  private readonly birdsGroup = new THREE.Group();
+  private readonly birds: Array<{
+    pivot: THREE.Group;
+    leftWing: THREE.Mesh;
+    rightWing: THREE.Mesh;
+    radiusX: number;
+    radiusZ: number;
+    height: number;
+    speed: number;
+    phase: number;
+  }> = [];
   private readonly debugGroup = new THREE.Group();
   private readonly borderGroup = new THREE.Group();
   private readonly groundPlane: THREE.Mesh;
@@ -159,7 +171,10 @@ export class SheikhTentScene {
     this.dustPoints = this.buildDustParticles();
     this.scene.add(this.dustPoints);
     this.scene.add(this.borderGroup);
+    this.scene.add(this.breadcrumbGroup);
     this.scene.add(this.worldPropsGroup);
+    this.buildDesertBirds();
+    this.scene.add(this.birdsGroup);
 
     this.debugGroup.visible = false;
     this.scene.add(this.debugGroup);
@@ -186,9 +201,12 @@ export class SheikhTentScene {
   public loadChapter(nextScene: SceneDef): void {
     this.sceneDef = nextScene;
     this.worldPropsGroup.clear();
+    this.breadcrumbGroup.clear();
     this.borderGroup.clear();
     this.pickableMeshes = [];
     this.animatedAssets = [];
+
+    this.rebuildBreadcrumbTrail(nextScene.id);
 
     // Rebuild chapter props
     for (const prop of nextScene.props) {
@@ -224,7 +242,7 @@ export class SheikhTentScene {
     this.borderGroup.add(
       new THREE.Line(
         new THREE.BufferGeometry().setFromPoints(pts),
-        new THREE.LineBasicMaterial({ color: PALETTE.sandShadow, transparent: true, opacity: 0.24 })
+        new THREE.LineBasicMaterial({ color: PALETTE.sandShadow, transparent: true, opacity: 0.08 })
       )
     );
 
@@ -241,6 +259,124 @@ export class SheikhTentScene {
     this.camera.lookAt(this.cameraTarget);
     this.lastHoveredLabel = null;
     this.callbacks.onHoverProp?.(null);
+  }
+
+  private buildDesertBirds(): void {
+    const birdMat = new THREE.MeshBasicMaterial({
+      color: '#2B221B',
+      side: THREE.DoubleSide,
+    });
+    const wingGeo = new THREE.BufferGeometry();
+    const verts = new Float32Array([
+      0, 0, 0.08,
+      0.46, 0.05, -0.05,
+      0.16, 0.02, -0.16,
+    ]);
+    wingGeo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+    wingGeo.computeVertexNormals();
+
+    const configs = [
+      { radiusX: 7.5, radiusZ: 5.8, height: 6.8, speed: 0.24, phase: 0.0 },
+      { radiusX: 9.2, radiusZ: 6.6, height: 7.6, speed: 0.19, phase: 2.1 },
+      { radiusX: 6.0, radiusZ: 4.8, height: 6.2, speed: 0.28, phase: 4.2 },
+    ];
+
+    for (const cfg of configs) {
+      const pivot = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.ConeGeometry(0.055, 0.28, 5),
+        birdMat
+      );
+      body.rotation.x = Math.PI / 2;
+      pivot.add(body);
+
+      const leftWing = new THREE.Mesh(wingGeo, birdMat);
+      leftWing.scale.x = -1;
+      const rightWing = new THREE.Mesh(wingGeo, birdMat);
+      pivot.add(leftWing, rightWing);
+
+      this.birdsGroup.add(pivot);
+      this.birds.push({ pivot, leftWing, rightWing, ...cfg });
+    }
+  }
+
+  private rebuildBreadcrumbTrail(sceneId: SceneDef['id']): void {
+    const addSegment = (
+      from: [number, number],
+      to: [number, number],
+      opts: { stride?: number; heavy?: boolean; twin?: boolean; opacity?: number } = {}
+    ) => {
+      const stride = opts.stride ?? 0.72;
+      const opacity = opts.opacity ?? 0.72;
+      const dx = to[0] - from[0];
+      const dz = to[1] - from[1];
+      const dist = Math.hypot(dx, dz);
+      if (dist < 0.2) return;
+      const dirX = dx / dist;
+      const dirZ = dz / dist;
+      const perpX = -dirZ;
+      const perpZ = dirX;
+      const heading = Math.atan2(dirX, dirZ);
+      const count = Math.max(2, Math.floor(dist / stride));
+
+      const makePrint = (px: number, pz: number, isLeft: boolean, isHeavy: boolean, op: number) => {
+        const tex = isHeavy
+          ? isLeft ? this.mats.heavyLeftFootTex : this.mats.heavyRightFootTex
+          : isLeft ? this.mats.leftFootTex : this.mats.rightFootTex;
+        const mat = new THREE.MeshBasicMaterial({
+          map: tex,
+          transparent: true,
+          opacity: op,
+          depthWrite: false,
+        });
+        const w = isHeavy ? 0.4 : 0.35;
+        const h = isHeavy ? 0.7 : 0.62;
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+        mesh.rotation.x = -Math.PI / 2;
+        // Align toes (+Y on plane before X rotation) with heading direction
+        mesh.rotation.z = heading + Math.PI;
+        mesh.position.set(px, 0.022, pz);
+        this.breadcrumbGroup.add(mesh);
+      };
+
+      for (let i = 1; i < count; i++) {
+        const t = i / count;
+        const cx = from[0] + dx * t;
+        const cz = from[1] + dz * t;
+        const isLeft = i % 2 === 0;
+        const off = (isLeft ? -0.15 : 0.15);
+        makePrint(cx + perpX * off, cz + perpZ * off, isLeft, Boolean(opts.heavy), opacity);
+
+        if (opts.twin) {
+          const twinOff = off + 0.52;
+          const lag = -0.22;
+          makePrint(
+            cx + perpX * twinOff + dirX * lag,
+            cz + perpZ * twinOff + dirZ * lag,
+            !isLeft,
+            false,
+            opacity * 0.85
+          );
+        }
+      }
+    };
+
+    if (sceneId === 'hijra') {
+      // Trail leading from camp center toward track_camp_start and trail signpost
+      addSegment([0.2, 2.2], [2.0, 4.4], { stride: 0.78, opacity: 0.68 });
+      addSegment([2.5, 4.6], [7.0, 4.8], { stride: 0.76, twin: true, opacity: 0.74 });
+    } else if (sceneId === 'trail') {
+      // Unmistakable anatomical footprint story trail across Chapter 2
+      addSegment([-7.5, 5.2], [-4.4, 2.6], { stride: 0.72, twin: true, opacity: 0.8 });
+      addSegment([-3.9, 2.1], [-0.8, 0.0], { stride: 0.72, twin: true, opacity: 0.78 });
+      addSegment([-0.3, 0.1], [1.7, 1.8], { stride: 0.74, twin: true, opacity: 0.78 });
+      addSegment([2.1, 1.7], [4.2, -1.2], { stride: 0.68, heavy: true, opacity: 0.86 });
+      addSegment([4.7, -1.7], [7.5, -4.1], { stride: 0.68, heavy: true, opacity: 0.84 });
+    } else if (sceneId === 'well') {
+      // Heavy footprints arriving from trail signpost straight to the disturbed sand at the well
+      addSegment([-6.0, 4.4], [-2.5, 2.4], { stride: 0.7, heavy: true, opacity: 0.82 });
+      addSegment([-2.2, 2.1], [-0.1, 0.9], { stride: 0.66, heavy: true, opacity: 0.86 });
+    }
   }
 
   private buildDustParticles(): THREE.Points {
@@ -467,6 +603,24 @@ export class SheikhTentScene {
     if (this.lanternOn) {
       this.matarModel.lanternLight.intensity =
         16 + Math.sin(elapsed * 9.5) * 1.4 + Math.cos(elapsed * 14.2) * 0.9;
+    }
+
+    // Circling desert falcons overhead
+    for (const bird of this.birds) {
+      const a = elapsed * bird.speed + bird.phase;
+      const bx = Math.cos(a) * bird.radiusX;
+      const bz = Math.sin(a) * bird.radiusZ - 0.6;
+      const by = bird.height + Math.sin(a * 2.0 + bird.phase) * 0.32;
+      bird.pivot.position.set(bx, by, bz);
+
+      const vx = -Math.sin(a) * bird.radiusX;
+      const vz = Math.cos(a) * bird.radiusZ;
+      bird.pivot.rotation.y = Math.atan2(vx, vz);
+      bird.pivot.rotation.z = -0.18;
+
+      const flap = Math.sin(elapsed * 3.8 + bird.phase * 2.2) * 0.28 + 0.08;
+      bird.leftWing.rotation.z = -flap;
+      bird.rightWing.rotation.z = flap;
     }
 
     // Wind-driven desert dust speed scales with current wind strength
