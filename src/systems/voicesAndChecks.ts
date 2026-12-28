@@ -207,6 +207,54 @@ export class VoicesAndChecksState {
     };
   }
 
+  public serialize(): {
+    levels: Record<VoiceId, number>;
+    finjans: number;
+    clueBonus: number;
+    rewardedFlags: string[];
+    records: CheckAttemptRecord[];
+  } {
+    return {
+      levels: { ...this.levels },
+      finjans: this.finjans,
+      clueBonus: this.clueBonus,
+      rewardedFlags: Array.from(this.rewardedFlags),
+      records: Array.from(this.records.values()).map((r) => ({ ...r })),
+    };
+  }
+
+  public hydrate(data: {
+    levels?: Partial<Record<VoiceId, number>>;
+    finjans?: number;
+    clueBonus?: number;
+    rewardedFlags?: string[];
+    records?: CheckAttemptRecord[];
+  }): void {
+    if (data.levels) {
+      for (const id of VOICE_ORDER) {
+        const val = data.levels[id];
+        if (typeof val === 'number' && Number.isFinite(val)) {
+          this.levels[id] = Math.max(1, Math.min(MAX_VOICE_LEVEL, Math.round(val)));
+        }
+      }
+    }
+    if (typeof data.finjans === 'number' && Number.isFinite(data.finjans)) {
+      this.finjans = Math.max(0, Math.round(data.finjans));
+    }
+    if (typeof data.clueBonus === 'number' && Number.isFinite(data.clueBonus)) {
+      this.clueBonus = Math.max(0, Math.round(data.clueBonus));
+    }
+    this.rewardedFlags = new Set(Array.isArray(data.rewardedFlags) ? data.rewardedFlags : []);
+    this.records = new Map();
+    if (Array.isArray(data.records)) {
+      for (const r of data.records) {
+        if (r && typeof r.checkId === 'string') {
+          this.records.set(r.checkId, { ...r });
+        }
+      }
+    }
+  }
+
   public reset(): void {
     this.levels = {
       alqass: VOICES.alqass.baseLevel,

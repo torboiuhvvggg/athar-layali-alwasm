@@ -1042,3 +1042,325 @@ body,
     flex-wrap: wrap;
   }
 }
+
+/* ===========================
+   Phase 4: Vitals, Clues & Haya's Notebook
+   =========================== */
+.hud-vitals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+
+.vital-pill {
+  font-size: 0.72rem;
+  font-weight: 500;
+  padding: 2px 7px;
+  border-radius: 2px;
+  background: rgba(241, 233, 218, 0.08);
+  border: 1px solid rgba(217, 183, 124, 0.24);
+  color: var(--bone-white);
+  font-variant-numeric: tabular-nums;
+}
+
+.vital-pill.is-time {
+  background: rgba(31, 42, 68, 0.75);
+  border-color: rgba(217, 183, 124, 0.36);
+  color: var(--sand);
+}
+
+.vital-pill.is-pos {
+  border-color: var(--sand);
+  color: var(--sand);
+}
+
+.vital-pill.is-neg {
+  border-color: var(--sadu-red);
+  background: rgba(156, 59, 46, 0.26);
+  color: #F4C4B8;
+}
+
+.hud-btn-notebook {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.finjan-badge.is-clues {
+  background: rgba(241, 233, 218, 0.16);
+  color: var(--bone-white);
+  border: 1px solid rgba(217, 183, 124, 0.38);
+}
+
+/* Haya's Notebook Modal */
+.notebook-card {
+  width: 100%;
+  max-width: 720px;
+  max-height: 90vh;
+  background: #F1E9DA;
+  color: #1E1A17;
+  border: 1px solid #9C3B2E;
+  border-radius: 4px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.72);
+}
+
+.notebook-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 18px 10px;
+  background: #E8DEC9;
+  border-bottom: 1px solid rgba(30, 26, 23, 0.14);
+}
+
+.notebook-head-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.notebook-title {
+  font-family: var(--font-serif);
+  font-size: 1.5rem;
+  color: #1E1A17;
+  line-height: 1.18;
+}
+
+.notebook-subtitle {
+  font-size: 0.82rem;
+  color: #5C4634;
+  margin-top: 2px;
+}
+
+.notebook-card .dlg-mini-btn {
+  background: #1E1A17;
+  color: #F1E9DA;
+  border-color: rgba(30, 26, 23, 0.35);
+}
+
+.notebook-card .dlg-mini-btn:hover {
+  background: #9C3B2E;
+  border-color: #1E1A17;
+}
+
+.notebook-stats-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 8px 18px;
+  background: rgba(156, 59, 46, 0.08);
+  border-bottom: 1px solid rgba(30, 26, 23, 0.12);
+  font-size: 0.82rem;
+  color: #3A2C22;
+}
+
+.nb-stat strong {
+  color: #6F261C;
+}
+
+.nb-stat em {
+  font-style: normal;
+  color: #6E5642;
+}
+
+.notebook-tabs {
+  display: flex;
+  border-bottom: 1px solid rgba(30, 26, 23, 0.16);
+  background: #ECE2CE;
+}
+
+.nb-tab {
+  appearance: none;
+  flex: 1 1 0;
+  padding: 10px 14px;
+  border: none;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: #5C4634;
+  font-family: var(--font-ui);
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.nb-tab.is-active {
+  color: #1E1A17;
+  border-bottom-color: #9C3B2E;
+  background: #F1E9DA;
+}
+
+.nb-tab-count {
+  font-size: 0.74rem;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #9C3B2E;
+  color: #F1E9DA;
+}
+
+.notebook-body {
+  padding: 14px 18px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1 1 auto;
+}
+
+.nb-empty {
+  text-align: center;
+  color: #6E5642;
+  padding: 20px 12px;
+  font-family: var(--font-serif);
+  font-size: 1.08rem;
+}
+
+.nb-entry,
+.nb-clue-card {
+  padding: 11px 14px;
+  background: #FBF6EC;
+  border: 1px solid rgba(30, 26, 23, 0.14);
+  border-right: 4px solid #9C3B2E;
+  border-radius: 3px;
+}
+
+.nb-entry.is-event {
+  border-right-color: #1F2A44;
+}
+
+.nb-entry.is-reflection {
+  border-right-color: #8C6239;
+}
+
+.nb-entry-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 5px;
+}
+
+.nb-entry-title {
+  font-family: var(--font-serif);
+  font-size: 1.14rem;
+  color: #1E1A17;
+}
+
+.nb-entry-meta {
+  font-size: 0.75rem;
+  color: #6E5642;
+}
+
+.nb-entry-text {
+  font-family: var(--font-serif);
+  font-size: 1.08rem;
+  line-height: 1.65;
+  color: #2B211A;
+}
+
+.nb-clue-card.is-missing {
+  background: rgba(232, 222, 201, 0.55);
+  border-right-color: rgba(30, 26, 23, 0.24);
+  opacity: 0.82;
+}
+
+.nb-clue-badge {
+  font-size: 0.72rem;
+  padding: 1px 8px;
+  border-radius: 2px;
+  background: rgba(30, 26, 23, 0.12);
+  color: #5C4634;
+}
+
+.nb-clue-badge.is-found {
+  background: #9C3B2E;
+  color: #F1E9DA;
+}
+
+.nb-clue-line {
+  font-size: 0.88rem;
+  color: #2B211A;
+  line-height: 1.5;
+}
+
+.nb-clue-hint {
+  color: #6E5642;
+}
+
+.notebook-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 18px;
+  background: #E8DEC9;
+  border-top: 1px solid rgba(30, 26, 23, 0.14);
+}
+
+.nb-save-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.notebook-card .nb-reset-btn {
+  background: transparent;
+  color: #6F261C;
+  border-color: rgba(156, 59, 46, 0.45);
+}
+
+.notebook-card .nb-reset-btn:hover {
+  background: #9C3B2E;
+  color: #F1E9DA;
+}
+
+.nb-autosave-note {
+  font-size: 0.76rem;
+  color: #6E5642;
+}
+
+@media (max-width: 640px) {
+  .hud-header {
+    width: 100%;
+  }
+
+  .hud-controls {
+    top: max(128px, calc(env(safe-area-inset-top) + 118px));
+  }
+
+  .hud-hover-pill {
+    top: max(206px, calc(env(safe-area-inset-top) + 194px));
+  }
+
+  .hud-toast {
+    bottom: max(116px, calc(env(safe-area-inset-bottom) + 104px));
+    max-width: calc(100vw - 28px);
+    text-align: center;
+  }
+
+  .notebook-header,
+  .notebook-stats-bar,
+  .notebook-body,
+  .notebook-footer {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .notebook-title {
+    font-size: 1.28rem;
+  }
+
+  .nb-entry-text {
+    font-size: 1rem;
+  }
+}

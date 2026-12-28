@@ -1,10 +1,21 @@
 import type { PlayerStatus } from '../scene/playerController';
+import { KHATIR_MAX, QIRBA_MAX } from '../systems/gameState';
+
+export interface HudVitals {
+  timeLabel: string;
+  wajh: number;
+  qirba: number;
+  khatir: number;
+  cluesCount: number;
+  notesCount: number;
+}
 
 export interface HudOptions {
   sceneName: string;
   sceneSubtitle: string;
   onOpenDialogue: () => void;
   onOpenCouncil: () => void;
+  onOpenNotebook: () => void;
   onToggleColliders: () => boolean;
   onReset: () => void;
   onZoomIn: () => void;
@@ -13,7 +24,8 @@ export interface HudOptions {
 
 /**
  * واجهة HTML عربية فوق مشهد الثلاثي الأبعاد:
- * بطاقة العنوان، أدوات التجوّل السريعة، زر الحديث مع الشيخ، وزر مجلس الراس (بعدّاد الفناجيل).
+ * بطاقة العنوان، شريط الحال (الوقت، الوجه، القِربة، الخاطر)،
+ * أزرار الحديث ومجلس الراس ودفتر هيا وأدوات المعاينة.
  */
 export class Phase1Hud {
   private readonly hoverBadge: HTMLElement;
@@ -22,6 +34,8 @@ export class Phase1Hud {
   private readonly footerEl: HTMLElement;
   private readonly colliderBtn: HTMLButtonElement;
   private readonly councilBtn: HTMLButtonElement;
+  private readonly notebookBtn: HTMLButtonElement;
+  private readonly vitalsEl: HTMLElement;
   private readonly toastEl: HTMLElement;
   private toastTimer: number | null = null;
 
@@ -32,6 +46,7 @@ export class Phase1Hud {
         <div class="hud-header-body">
           <h1 class="game-title">أثر: ليالي الوسم</h1>
           <p class="scene-subtitle">${options.sceneName} · ${options.sceneSubtitle}</p>
+          <div class="hud-vitals" id="hud-vitals" aria-label="حالة مِطلق والوقت"></div>
         </div>
       </header>
 
@@ -41,6 +56,9 @@ export class Phase1Hud {
         </button>
         <button type="button" class="hud-btn hud-btn-council" id="btn-open-council">
           مجلس الراس <span class="finjan-badge" id="hud-finjan-badge">2</span>
+        </button>
+        <button type="button" class="hud-btn hud-btn-notebook" id="btn-open-notebook">
+          دفتر هيا <span class="finjan-badge is-clues" id="hud-clues-badge">0</span>
         </button>
         <button type="button" class="hud-btn" id="btn-toggle-colliders" aria-pressed="false">
           حدود التصادم
@@ -58,7 +76,7 @@ export class Phase1Hud {
       <div class="hud-toast" id="hud-toast" role="status" aria-live="polite" hidden></div>
 
       <footer class="hud-footer" id="hud-footer">
-        <div class="hud-hint" id="hud-hint">اضغط على الرمل للمشي، أو اضغط على الشيخ عوّاد والشداد المقلوب</div>
+        <div class="hud-hint" id="hud-hint">تفحّص الشداد المقلوب، رماد الدلة البارد، خيط العوسج، وبيت الضيف</div>
         <div class="hud-status" id="hud-status">مِطلق · واقف</div>
       </footer>
     `;
@@ -67,15 +85,20 @@ export class Phase1Hud {
     this.hintBanner = this.mustQuery('#hud-hint', container);
     this.statusText = this.mustQuery('#hud-status', container);
     this.footerEl = this.mustQuery('#hud-footer', container);
+    this.vitalsEl = this.mustQuery('#hud-vitals', container);
     this.toastEl = this.mustQuery('#hud-toast', container);
     this.colliderBtn = this.mustQuery('#btn-toggle-colliders', container) as HTMLButtonElement;
     this.councilBtn = this.mustQuery('#btn-open-council', container) as HTMLButtonElement;
+    this.notebookBtn = this.mustQuery('#btn-open-notebook', container) as HTMLButtonElement;
 
     this.mustQuery('#btn-open-dialogue', container).addEventListener('click', () => {
       options.onOpenDialogue();
     });
     this.councilBtn.addEventListener('click', () => {
       options.onOpenCouncil();
+    });
+    this.notebookBtn.addEventListener('click', () => {
+      options.onOpenNotebook();
     });
     this.colliderBtn.addEventListener('click', () => {
       const visible = options.onToggleColliders();
@@ -90,6 +113,24 @@ export class Phase1Hud {
     this.mustQuery('#btn-zoom-out', container).addEventListener('click', () => {
       options.onZoomOut();
     });
+  }
+
+  public setVitals(v: HudVitals): void {
+    const wajhText = v.wajh > 0 ? `+${v.wajh}` : String(v.wajh);
+    const wajhCls = v.wajh > 0 ? 'vital-pill is-pos' : v.wajh < 0 ? 'vital-pill is-neg' : 'vital-pill';
+    this.vitalsEl.innerHTML = `
+      <span class="vital-pill is-time">${v.timeLabel}</span>
+      <span class="${wajhCls}">الوجه ${wajhText}</span>
+      <span class="vital-pill ${v.qirba <= 1 ? 'is-neg' : ''}">القِربة ${v.qirba}/${QIRBA_MAX}</span>
+      <span class="vital-pill ${v.khatir <= 1 ? 'is-neg' : ''}">الخاطر ${v.khatir}/${KHATIR_MAX}</span>
+    `;
+
+    const badge = this.notebookBtn.querySelector<HTMLElement>('#hud-clues-badge');
+    if (badge) {
+      badge.textContent = `${v.cluesCount}/6`;
+      badge.hidden = false;
+    }
+    this.notebookBtn.classList.toggle('has-finjan', v.notesCount > 0);
   }
 
   public setFinjanCount(count: number): void {
@@ -132,7 +173,7 @@ export class Phase1Hud {
     this.toastTimer = window.setTimeout(() => {
       this.toastEl.classList.remove('is-visible');
       this.toastEl.hidden = true;
-    }, 2300);
+    }, 2400);
   }
 
   public showAdjustedNotice(label: string): void {

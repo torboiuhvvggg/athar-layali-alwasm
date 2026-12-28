@@ -735,6 +735,82 @@ function buildAwsajShrub(mats: SharedMaterials): AnimatedAssetHandle {
   return { group: g };
 }
 
+function buildColdDallah(mats: SharedMaterials): AnimatedAssetHandle {
+  const g = new THREE.Group();
+  addContactShadow(g, mats, 0.72, 0.72, 0.012);
+
+  // Cold gray ash patch
+  const ashMat = new THREE.MeshStandardMaterial({
+    color: '#5B5650',
+    roughness: 0.98,
+    flatShading: true,
+  });
+  const ashPatch = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.56, 0.08, 10), ashMat);
+  ashPatch.position.y = 0.04;
+  addInkEdges(ashPatch, mats.inkLine, 30);
+  g.add(ashPatch);
+
+  // A few small cold stones
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + 0.3;
+    const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.11, 0), mats.stone);
+    st.scale.set(1.1, 0.7, 0.95);
+    st.position.set(Math.cos(a) * 0.44, 0.08, Math.sin(a) * 0.44);
+    g.add(st);
+  }
+
+  // Darkened cold brass dallah
+  const coldBrass = new THREE.MeshStandardMaterial({
+    color: '#7A623A',
+    roughness: 0.62,
+    metalness: 0.55,
+  });
+  const dBase = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 0.22, 8), coldBrass);
+  dBase.position.set(0.04, 0.16, -0.04);
+  const dNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.09, 0.17, 8), coldBrass);
+  dNeck.position.set(0.04, 0.33, -0.04);
+  const dLid = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.13, 8), coldBrass);
+  dLid.position.set(0.04, 0.46, -0.04);
+  const dSpout = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.19, 6), coldBrass);
+  dSpout.position.set(0.16, 0.31, -0.04);
+  dSpout.rotation.z = -0.85;
+  g.add(dBase, dNeck, dLid, dSpout);
+
+  // Two finjan cups (clue indicator!)
+  for (const [cx, cz] of [
+    [-0.18, 0.22],
+    [0.24, 0.2],
+  ]) {
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.032, 0.075, 8), mats.bone);
+    cup.position.set(cx, 0.1, cz);
+    addInkEdges(cup, mats.inkLine, 35);
+    g.add(cup);
+  }
+
+  // Subtle pulsing clue ring
+  const clueRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.58, 0.65, 24),
+    new THREE.MeshBasicMaterial({
+      color: PALETTE.sand,
+      transparent: true,
+      opacity: 0.3,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  clueRing.rotation.x = -Math.PI / 2;
+  clueRing.position.y = 0.02;
+  g.add(clueRing);
+
+  enableShadows(g);
+  return {
+    group: g,
+    update: (elapsed: number) => {
+      (clueRing.material as THREE.MeshBasicMaterial).opacity = 0.2 + Math.sin(elapsed * 2.1) * 0.12;
+    },
+  };
+}
+
 /**
  * المصنع المركزي لمجسمات المشهد (Placeholder Registry).
  * عند توفير ملفات glTF لاحقًا، يمكن ربطها مباشرة حسب `modelId` دون تغيير كود المشهد أو التصادم.
@@ -767,6 +843,8 @@ export function buildPropAsset(modelId: PropModelId, mats: SharedMaterials): Ani
       return buildDesertRock(mats);
     case 'awsaj_shrub':
       return buildAwsajShrub(mats);
+    case 'cold_dallah':
+      return buildColdDallah(mats);
   }
 }
 

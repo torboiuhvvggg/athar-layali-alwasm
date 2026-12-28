@@ -122,6 +122,13 @@ export class PlayerController {
     this.applyTransform();
   }
 
+  public setPosition(pos: Vec2): void {
+    const safe = resolveCirclePosition(pos, this.radius, this.colliders, this.sceneDef.playableBounds);
+    this.position = safe.pos;
+    this.target = null;
+    this.applyTransform();
+  }
+
   public getPosition(): Vec2 {
     return { ...this.position };
   }

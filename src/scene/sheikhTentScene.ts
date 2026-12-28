@@ -7,6 +7,7 @@ import {
   createSharedMaterials,
   type AnimatedAssetHandle,
 } from './assetRegistry';
+import type { TimePeriodInfo } from '../systems/gameState';
 import { buildWorldColliders } from './collision';
 import { PlayerController, type PlayerStatus } from './playerController';
 import { PALETTE, createSandTexture } from './textures';
@@ -26,6 +27,10 @@ export class SheikhTentScene {
   private readonly sceneDef: SceneDef = SHEIKH_TENT_SCENE;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
+  private readonly fog: THREE.FogExp2;
+  private readonly hemiLight: THREE.HemisphereLight;
+  private readonly sunLight: THREE.DirectionalLight;
+  private readonly rimLight: THREE.DirectionalLight;
   private readonly camera: THREE.OrthographicCamera;
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointerNdc = new THREE.Vector2();
@@ -76,7 +81,8 @@ export class SheikhTentScene {
     // Scene atmosphere: winter overcast indigo night/dawn mist fading into horizon
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(PALETTE.indigoNight);
-    this.scene.fog = new THREE.FogExp2('#242E47', 0.0085);
+    this.fog = new THREE.FogExp2('#242E47', 0.0085);
+    this.scene.fog = this.fog;
 
     // Orthographic isometric camera (auto-adapts width on portrait phones)
     this.camera = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 220);
@@ -88,28 +94,28 @@ export class SheikhTentScene {
     this.camera.lookAt(this.cameraTarget);
 
     // Lighting: cool overcast sky ambient + soft warm dawn key + gentle rim
-    const hemiLight = new THREE.HemisphereLight('#9AB0D4', '#8A673D', 1.15);
-    this.scene.add(hemiLight);
+    this.hemiLight = new THREE.HemisphereLight('#9AB0D4', '#8A673D', 1.15);
+    this.scene.add(this.hemiLight);
 
-    const sunLight = new THREE.DirectionalLight('#F7DFB3', 1.55);
-    sunLight.position.set(14, 22, 10);
-    sunLight.castShadow = true;
+    this.sunLight = new THREE.DirectionalLight('#F7DFB3', 1.55);
+    this.sunLight.position.set(14, 22, 10);
+    this.sunLight.castShadow = true;
     const shadowSize = isSmallScreen ? 1024 : 2048;
-    sunLight.shadow.mapSize.set(shadowSize, shadowSize);
-    sunLight.shadow.camera.near = 2;
-    sunLight.shadow.camera.far = 55;
+    this.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
+    this.sunLight.shadow.camera.near = 2;
+    this.sunLight.shadow.camera.far = 55;
     const sc = 16;
-    sunLight.shadow.camera.left = -sc;
-    sunLight.shadow.camera.right = sc;
-    sunLight.shadow.camera.top = sc;
-    sunLight.shadow.camera.bottom = -sc;
-    sunLight.shadow.bias = -0.0006;
-    sunLight.shadow.normalBias = 0.03;
-    this.scene.add(sunLight);
+    this.sunLight.shadow.camera.left = -sc;
+    this.sunLight.shadow.camera.right = sc;
+    this.sunLight.shadow.camera.top = sc;
+    this.sunLight.shadow.camera.bottom = -sc;
+    this.sunLight.shadow.bias = -0.0006;
+    this.sunLight.shadow.normalBias = 0.03;
+    this.scene.add(this.sunLight);
 
-    const rimLight = new THREE.DirectionalLight('#6A86B5', 0.55);
-    rimLight.position.set(-14, 10, -12);
-    this.scene.add(rimLight);
+    this.rimLight = new THREE.DirectionalLight('#6A86B5', 0.55);
+    this.rimLight.position.set(-14, 10, -12);
+    this.scene.add(this.rimLight);
 
     // Shared materials
     const mats = createSharedMaterials();
@@ -372,6 +378,29 @@ export class SheikhTentScene {
     this.inputBlocked = blocked;
   }
 
+  public getPlayerPosition(): { x: number; z: number } {
+    return this.player.getPosition();
+  }
+
+  public setPlayerPosition(pos: { x: number; z: number }): void {
+    this.player.setPosition(pos);
+  }
+
+  public applyTimePeriod(info: TimePeriodInfo): void {
+    this.scene.background = new THREE.Color(info.background);
+    this.fog.color.set(info.fog);
+    this.fog.density = info.fogDensity;
+    this.hemiLight.color.set(info.hemiSky);
+    this.hemiLight.groundColor.set(info.hemiGround);
+    this.hemiLight.intensity = info.hemiIntensity;
+    this.sunLight.color.set(info.sunColor);
+    this.sunLight.intensity = info.sunIntensity;
+    this.sunLight.position.set(info.sunPos[0], info.sunPos[1], info.sunPos[2]);
+    this.rimLight.color.set(info.rimColor);
+    this.rimLight.intensity = info.rimIntensity;
+    this.renderer.toneMappingExposure = info.exposure;
+  }
+
   private readonly onPointerMove = (e: PointerEvent): void => {
     if (this.inputBlocked) return;
     this.updatePointer(e.clientX, e.clientY);
@@ -387,6 +416,15 @@ export class SheikhTentScene {
     this.renderer.domElement.style.cursor = label ? 'pointer' : 'crosshair';
   };
 
+  private static readonly INTERACTIVE_PROPS = new Set([
+    'sheikh_awwad_npc',
+    'overturned_saddle_clue',
+    'cold_dallah_spot',
+    'guest_tent_west',
+    'water_jars_west',
+    'awsaj_1',
+  ]);
+
   private readonly onPointerDown = (e: PointerEvent): void => {
     if (e.button !== 0 || this.inputBlocked) return;
     this.updatePointer(e.clientX, e.clientY);
@@ -396,7 +434,7 @@ export class SheikhTentScene {
     const propHits = this.raycaster.intersectObjects(this.pickableMeshes, false);
     if (propHits.length > 0) {
       const propId = propHits[0].object.userData.propId as string | undefined;
-      if (propId === 'sheikh_awwad_npc' || propId === 'overturned_saddle_clue') {
+      if (propId && SheikhTentScene.INTERACTIVE_PROPS.has(propId)) {
         this.callbacks.onSelectProp?.(propId);
         return;
       }

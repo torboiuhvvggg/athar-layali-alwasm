@@ -148,18 +148,26 @@ export class DialogueEngine {
     }
   }
 
-  public startOpening(levels?: Record<VoiceId, number>): DialogueSnapshot {
+  public syncWajh(wajh: number): void {
+    if (this.story.variablesState['wajh'] !== undefined) {
+      this.story.variablesState['wajh'] = wajh;
+    }
+  }
+
+  public startOpening(levels?: Record<VoiceId, number>, wajh?: number): DialogueSnapshot {
     this.story = new Story(this.storyJson);
     if (levels) this.syncVoiceLevels(levels);
+    if (wajh !== undefined) this.syncWajh(wajh);
     this.history = [];
     this.currentLine = null;
     this.lineSeq = 0;
     return this.advance();
   }
 
-  public startKnot(knotName: string, levels?: Record<VoiceId, number>): DialogueSnapshot {
+  public startKnot(knotName: string, levels?: Record<VoiceId, number>, wajh?: number): DialogueSnapshot {
     this.story = new Story(this.storyJson);
     if (levels) this.syncVoiceLevels(levels);
+    if (wajh !== undefined) this.syncWajh(wajh);
     this.history = [];
     this.currentLine = null;
     this.lineSeq = 0;
@@ -167,18 +175,23 @@ export class DialogueEngine {
     return this.advance();
   }
 
-  public jumpToKnotKeepingHistory(knotName: string, levels?: Record<VoiceId, number>): DialogueSnapshot {
+  public jumpToKnotKeepingHistory(
+    knotName: string,
+    levels?: Record<VoiceId, number>,
+    wajh?: number
+  ): DialogueSnapshot {
     if (levels) this.syncVoiceLevels(levels);
+    if (wajh !== undefined) this.syncWajh(wajh);
     this.story.ChoosePathString(knotName);
     return this.advance();
   }
 
   public advance(): DialogueSnapshot {
-    if (this.story.canContinue) {
+    while (this.story.canContinue) {
       const text = (this.story.Continue() ?? '').trim();
       const tags = parseTags(this.story.currentTags);
-      const speaker = resolveSpeaker(tags.speaker, tags.voice === 'true');
       if (text.length > 0) {
+        const speaker = resolveSpeaker(tags.speaker, tags.voice === 'true');
         const line: DialogueLine = {
           id: ++this.lineSeq,
           ...speaker,
@@ -186,6 +199,7 @@ export class DialogueEngine {
         };
         this.currentLine = line;
         this.history.push(line);
+        break;
       }
     }
     return this.getSnapshot();

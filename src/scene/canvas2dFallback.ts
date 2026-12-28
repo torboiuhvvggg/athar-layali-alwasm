@@ -118,9 +118,27 @@ export class SheikhTentCanvas2DFallback {
   }
 
   private inputBlocked = false;
+  private tintOverlay = 'rgba(31, 42, 68, 0.06)';
 
   public setInputBlocked(blocked: boolean): void {
     this.inputBlocked = blocked;
+  }
+
+  public getPlayerPosition(): Vec2 {
+    return { ...this.position };
+  }
+
+  public setPlayerPosition(pos: Vec2): void {
+    const safe = resolveCirclePosition(pos, this.playerRadius, this.colliders, this.sceneDef.playableBounds);
+    this.position = safe.pos;
+    this.target = null;
+  }
+
+  public applyTimePeriod(info: { id: string }): void {
+    if (info.id === 'duha') this.tintOverlay = 'rgba(255, 241, 207, 0.08)';
+    else if (info.id === 'asr') this.tintOverlay = 'rgba(220, 128, 60, 0.16)';
+    else if (info.id === 'layl') this.tintOverlay = 'rgba(15, 24, 52, 0.36)';
+    else this.tintOverlay = 'rgba(31, 42, 68, 0.08)';
   }
 
   private findPropAt(pt: Vec2): { id: string; label: string } | null {
@@ -148,12 +166,21 @@ export class SheikhTentCanvas2DFallback {
     return null;
   }
 
+  private static readonly INTERACTIVE_PROPS = new Set([
+    'sheikh_awwad_npc',
+    'overturned_saddle_clue',
+    'cold_dallah_spot',
+    'guest_tent_west',
+    'water_jars_west',
+    'awsaj_1',
+  ]);
+
   private onPointerDown = (e: PointerEvent): void => {
     if (this.inputBlocked) return;
     const rect = this.canvas.getBoundingClientRect();
     const pt = this.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
     const hit = this.findPropAt(pt);
-    if (hit && (hit.id === 'sheikh_awwad_npc' || hit.id === 'overturned_saddle_clue')) {
+    if (hit && SheikhTentCanvas2DFallback.INTERACTIVE_PROPS.has(hit.id)) {
       this.callbacks.onSelectProp?.(hit.id);
       return;
     }
@@ -381,6 +408,10 @@ export class SheikhTentCanvas2DFallback {
     });
     items.sort((a, b) => a.depth - b.depth);
     for (const item of items) item.draw();
+
+    // Subtle time-of-day mood tint matching Three.js lighting periods
+    ctx.fillStyle = this.tintOverlay;
+    ctx.fillRect(0, 0, this.width, this.height);
 
     // Optional debug collision outlines
     if (this.showColliders) this.drawColliders();

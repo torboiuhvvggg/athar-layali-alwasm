@@ -87,7 +87,8 @@ export type PropModelId =
   | 'awsaj_shrub'
   | 'hitching_post'
   | 'lantern_post'
-  | 'stone_wall_low';
+  | 'stone_wall_low'
+  | 'cold_dallah';
 
 export interface ScenePropDef {
   id: string;

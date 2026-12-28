@@ -26,6 +26,18 @@ export function getSpeakerPortraitSvg(speakerId: SpeakerId, accentColor: string,
         <path d="M28 31 Q32 34 36 31" fill="none" stroke="#F1E9DA" stroke-width="1.6"/>
       `, '#23201E');
 
+    case 'haya':
+      return frame(`
+        <path d="M12 58 Q18 39 32 39 Q46 39 52 58 Z" fill="#1E1A17" stroke="#9C3B2E" stroke-width="1.5"/>
+        <path d="M22 39 L32 54 L42 39" fill="none" stroke="#D9B77C" stroke-width="1.5"/>
+        <path d="M20 29 Q20 12 32 12 Q44 12 44 29 L48 44 Q39 39 32 39 Q25 39 16 44 Z" fill="#2A221E" stroke="#D9B77C" stroke-width="1.3"/>
+        <circle cx="32" cy="27" r="8.2" fill="#B58963" stroke="#1A1410" stroke-width="1.2"/>
+        <path d="M23 21 Q32 16 41 21" fill="none" stroke="#9C3B2E" stroke-width="2"/>
+        <path d="M28 31 Q32 33 36 31" fill="none" stroke="#1A1410" stroke-width="1.2"/>
+        <circle cx="29" cy="26.5" r="1.2" fill="#1E1A17"/>
+        <circle cx="35" cy="26.5" r="1.2" fill="#1E1A17"/>
+      `, '#231C19');
+
     case 'mutlaq':
       return frame(`
         <path d="M12 58 Q17 40 32 40 Q47 40 52 58 Z" fill="#3B2F26" stroke="#1A1410" stroke-width="1.3"/>
