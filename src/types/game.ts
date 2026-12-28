@@ -1,55 +1,56 @@
-export type CharacterId =
-  | 'mutlaq'
-  | 'haya'
-  | 'sheikh_awwad'
-  | 'fuhaid'
-  | 'wadha'
-  | 'jaber'
-  | 'saif';
+export type CharacterId = 'matar' | 'salem' | 'sheikh_awwad' | 'mahra' | 'eid';
 
-export type VoiceId =
-  | 'alqass'
-  | 'alferasa'
-  | 'alsalfa'
-  | 'alqaseed'
-  | 'almuruah'
-  | 'aldahaa'
-  | 'aljalad'
-  | 'alhajis';
+export type ChapterId = 'hijra' | 'trail' | 'well';
 
-export type ClueId =
-  | 'bloody_saddle'
-  | 'limping_camel_track'
-  | 'cold_dallah_ash'
-  | 'red_sadu_thread'
-  | 'brass_compass'
-  | 'rashed_map';
+export type TimePeriodId = 'subh' | 'asr' | 'maghrib' | 'layl' | 'fajr';
+
+export type TrackId =
+  | 'camp_tracks'
+  | 'two_people_track'
+  | 'heavy_step_track'
+  | 'ramth_cloth'
+  | 'silver_ring'
+  | 'well_sand';
+
+export type EndingId = 'haq' | 'sitr' | 'lost';
+
+export type DialogueStyle = 'direct' | 'gentle' | 'confront';
 
 export interface CharacterDef {
   id: CharacterId;
   name: string;
   role: string;
-  desire: string;
-  secret: string;
-  /** Optional glTF model path to replace primitive placeholder later */
-  modelPath?: string;
-}
-
-export interface ClueDef {
-  id: ClueId;
-  title: string;
-  location: string;
-  indicates: string;
-  modelPath?: string;
-}
-
-export interface VoiceDef {
-  id: VoiceId;
-  name: string;
-  helpsWith: string;
-  excessFlaw: string;
-  baseLevel: number;
+  summary: string;
   accentColor: string;
+  modelPath?: string;
+}
+
+export interface TrackEvidenceDef {
+  id: TrackId;
+  title: string;
+  chapter: ChapterId;
+  locationLabel: string;
+  depth: string;
+  direction: string;
+  footInfo: string;
+  distance: string;
+  age: string;
+  summary: string;
+  /** Short line comparing what this proves against Salem's claim */
+  contradiction?: string;
+  /** How much trace detail survives if wind rises strongly */
+  minVisibilityToConfirm: number;
+  noteId: string;
+  /** Optional key evidence required to confront Salem at the well */
+  isKeyEvidence: boolean;
+}
+
+export interface NoteTemplate {
+  id: string;
+  title: string;
+  category: 'statement' | 'track' | 'contradiction';
+  text: string;
+  linkedTrackId?: TrackId;
 }
 
 export interface Vec2 {
@@ -70,31 +71,37 @@ export type ColliderShape =
       halfDepth: number;
       offsetX?: number;
       offsetZ?: number;
-      /** Rotation around Y in radians */
       rotationY?: number;
     };
 
 export type PropModelId =
   | 'bait_al_shaar'
-  | 'guest_tent'
+  | 'side_tent'
   | 'firepit'
-  | 'overturned_saddle'
-  | 'sheikh_awwad'
   | 'carpet_majlis'
   | 'water_jars'
   | 'supply_crates'
   | 'desert_rock'
-  | 'awsaj_shrub'
+  | 'ramth_shrub'
   | 'hitching_post'
   | 'lantern_post'
   | 'stone_wall_low'
-  | 'cold_dallah';
+  | 'npc_salem'
+  | 'npc_sheikh_awwad'
+  | 'npc_mahra'
+  | 'npc_eid'
+  | 'track_pair'
+  | 'track_heavy'
+  | 'clue_cloth'
+  | 'clue_ring'
+  | 'abandoned_well'
+  | 'disturbed_sand'
+  | 'trail_signpost';
 
 export interface ScenePropDef {
   id: string;
   label: string;
   modelId: PropModelId;
-  /** Optional glTF override path for future art swap */
   gltfPath?: string;
   x: number;
   z: number;
@@ -102,20 +109,22 @@ export interface ScenePropDef {
   rotationY?: number;
   scale?: number;
   interactable?: boolean;
-  /** Non-blocking decorative ground items omit colliders */
+  /** Optional short Arabic hint shown above interactive spots when zoomed in */
+  highlight?: boolean;
   colliders?: ColliderShape[];
 }
 
 export interface SceneDef {
-  id: string;
+  id: ChapterId;
+  chapterNum: number;
   name: string;
   subtitle: string;
+  defaultPeriod: TimePeriodId;
   playableBounds: {
     minX: number;
     maxX: number;
     minZ: number;
     maxZ: number;
-    cornerRadius?: number;
   };
   playerSpawn: Vec2 & { facingY: number };
   props: ScenePropDef[];

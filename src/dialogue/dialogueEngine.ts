@@ -1,27 +1,25 @@
 import { Story } from 'inkjs';
 import { CHARACTERS } from '../data/characters';
-import openingStoryJson from '../data/dialogues/opening.json';
-import { VOICES } from '../data/voices';
-import type { CheckSpec, CheckType } from '../systems/voicesAndChecks';
-import type { CharacterId, VoiceId } from '../types/game';
+import storyJson from '../data/dialogues/wasm_alraml.json';
+import type { CharacterId, DialogueStyle, EndingId } from '../types/game';
 
-export type SpeakerId = 'narrator' | CharacterId | VoiceId;
+export type SpeakerId = 'narrator' | CharacterId;
 
 export interface DialogueLine {
   id: number;
   speakerId: SpeakerId;
   speakerName: string;
   speakerMeta: string;
-  isVoice: boolean;
   accentColor: string;
   text: string;
+  noteToAdd?: string;
 }
 
 export interface DialogueChoice {
   index: number;
   text: string;
-  tag?: string;
-  checkSpec?: CheckSpec;
+  style?: DialogueStyle;
+  ending?: EndingId;
 }
 
 export interface DialogueSnapshot {
@@ -30,6 +28,20 @@ export interface DialogueSnapshot {
   canContinue: boolean;
   isEnded: boolean;
   history: DialogueLine[];
+  lastEnding?: EndingId;
+}
+
+export interface StorySyncVars {
+  has_camp_tracks: boolean;
+  has_two_people: boolean;
+  has_heavy_step: boolean;
+  has_cloth: boolean;
+  has_ring: boolean;
+  has_well_sand: boolean;
+  key_clues_count: number;
+  wind_erased: boolean;
+  talked_mahra: boolean;
+  talked_eid: boolean;
 }
 
 function parseTags(tags: string[] | null): Record<string, string> {
@@ -45,42 +57,10 @@ function parseTags(tags: string[] | null): Record<string, string> {
   return map;
 }
 
-function parseCheckSpec(tags: Record<string, string>, label: string): CheckSpec | undefined {
-  const id = tags.checkid;
-  const voiceId = tags.voiceid as VoiceId | undefined;
-  const checkType = tags.checktype as CheckType | undefined;
-  const difficulty = Number(tags.difficulty);
-  const successKnot = tags.successknot;
-  const failKnot = tags.failknot;
-
-  if (
-    !id ||
-    !voiceId ||
-    !(voiceId in VOICES) ||
-    (checkType !== 'sand' && checkType !== 'rock') ||
-    !Number.isFinite(difficulty) ||
-    !successKnot ||
-    !failKnot
-  ) {
-    return undefined;
-  }
-
-  return {
-    id,
-    voiceId,
-    checkType,
-    difficulty,
-    successKnot,
-    failKnot,
-    label,
-  };
-}
-
-function resolveSpeaker(rawId: string | undefined, explicitVoice: boolean): {
+function resolveSpeaker(rawId: string | undefined): {
   speakerId: SpeakerId;
   speakerName: string;
   speakerMeta: string;
-  isVoice: boolean;
   accentColor: string;
 } {
   if (!rawId || rawId === 'narrator') {
@@ -88,125 +68,93 @@ function resolveSpeaker(rawId: string | undefined, explicitVoice: boolean): {
       speakerId: 'narrator',
       speakerName: 'الراوي',
       speakerMeta: '',
-      isVoice: false,
       accentColor: '#D9B77C',
     };
   }
-
-  if (rawId in VOICES) {
-    const v = VOICES[rawId as VoiceId];
-    return {
-      speakerId: v.id,
-      speakerName: v.name,
-      speakerMeta: 'صوت من مجلس الراس',
-      isVoice: true,
-      accentColor: v.accentColor,
-    };
-  }
-
   if (rawId in CHARACTERS) {
     const c = CHARACTERS[rawId as CharacterId];
     return {
       speakerId: c.id,
       speakerName: c.name,
-      speakerMeta: explicitVoice ? 'صوت داخلي' : c.role,
-      isVoice: explicitVoice,
-      accentColor: c.id === 'sheikh_awwad' ? '#D9B77C' : '#9C3B2E',
+      speakerMeta: c.role,
+      accentColor: c.accentColor,
     };
   }
-
   return {
     speakerId: 'narrator',
     speakerName: rawId,
     speakerMeta: '',
-    isVoice: explicitVoice,
     accentColor: '#D9B77C',
   };
 }
 
 /**
- * محرك الحوار المعتمد على inkjs لتشغيل ملفات القصة المترجمة (JSON)
- * ويدعم مزامنة مستويات الأصوات الثمانية وتوجيه نتائج أثر الرمل وأثر الصخر.
+ * محرك الحوار المعتمد على inkjs لقصة «وسم الرمل».
  */
 export class DialogueEngine {
   private story: Story;
   private lineSeq = 0;
   private currentLine: DialogueLine | null = null;
   private history: DialogueLine[] = [];
+  private pendingEnding: EndingId | undefined;
 
-  constructor(private readonly storyJson: Record<string, unknown> = openingStoryJson) {
-    this.story = new Story(this.storyJson);
+  constructor(private readonly json: Record<string, unknown> = storyJson) {
+    this.story = new Story(this.json);
   }
 
-  public syncVoiceLevels(levels: Record<VoiceId, number>): void {
-    const vars = this.story.variablesState;
-    for (const key of Object.keys(levels) as VoiceId[]) {
-      const varName = `${key}_lvl`;
-      if (vars[varName] !== undefined) {
-        vars[varName] = levels[key];
+  public syncVars(vars: StorySyncVars): void {
+    const state = this.story.variablesState;
+    for (const key of Object.keys(vars) as Array<keyof StorySyncVars>) {
+      if (state[key] !== undefined) {
+        state[key] = vars[key];
       }
     }
   }
 
-  public syncWajh(wajh: number): void {
-    if (this.story.variablesState['wajh'] !== undefined) {
-      this.story.variablesState['wajh'] = wajh;
-    }
-  }
-
-  public startOpening(levels?: Record<VoiceId, number>, wajh?: number): DialogueSnapshot {
-    this.story = new Story(this.storyJson);
-    if (levels) this.syncVoiceLevels(levels);
-    if (wajh !== undefined) this.syncWajh(wajh);
+  public startKnot(knotName: string, vars?: StorySyncVars): {
+    snapshot: DialogueSnapshot;
+    noteId?: string;
+  } {
+    this.story = new Story(this.json);
+    if (vars) this.syncVars(vars);
     this.history = [];
     this.currentLine = null;
     this.lineSeq = 0;
-    return this.advance();
-  }
-
-  public startKnot(knotName: string, levels?: Record<VoiceId, number>, wajh?: number): DialogueSnapshot {
-    this.story = new Story(this.storyJson);
-    if (levels) this.syncVoiceLevels(levels);
-    if (wajh !== undefined) this.syncWajh(wajh);
-    this.history = [];
-    this.currentLine = null;
-    this.lineSeq = 0;
+    this.pendingEnding = undefined;
     this.story.ChoosePathString(knotName);
     return this.advance();
   }
 
-  public jumpToKnotKeepingHistory(
-    knotName: string,
-    levels?: Record<VoiceId, number>,
-    wajh?: number
-  ): DialogueSnapshot {
-    if (levels) this.syncVoiceLevels(levels);
-    if (wajh !== undefined) this.syncWajh(wajh);
-    this.story.ChoosePathString(knotName);
-    return this.advance();
-  }
-
-  public advance(): DialogueSnapshot {
+  public advance(): { snapshot: DialogueSnapshot; noteId?: string } {
+    let emittedNote: string | undefined;
     while (this.story.canContinue) {
       const text = (this.story.Continue() ?? '').trim();
       const tags = parseTags(this.story.currentTags);
+      if (tags.note) emittedNote = tags.note;
+      if (tags.ending === 'haq' || tags.ending === 'sitr' || tags.ending === 'lost') {
+        this.pendingEnding = tags.ending;
+      }
       if (text.length > 0) {
-        const speaker = resolveSpeaker(tags.speaker, tags.voice === 'true');
+        const speaker = resolveSpeaker(tags.speaker);
         const line: DialogueLine = {
           id: ++this.lineSeq,
           ...speaker,
           text,
+          noteToAdd: tags.note,
         };
         this.currentLine = line;
         this.history.push(line);
         break;
       }
     }
-    return this.getSnapshot();
+    return { snapshot: this.getSnapshot(), noteId: emittedNote };
   }
 
-  public choose(index: number): DialogueSnapshot {
-    this.story.ChooseChoiceIndex(index);
+  public choose(choice: DialogueChoice): { snapshot: DialogueSnapshot; noteId?: string } {
+    if (choice.ending) {
+      this.pendingEnding = choice.ending;
+    }
+    this.story.ChooseChoiceIndex(choice.index);
     return this.advance();
   }
 
@@ -216,21 +164,22 @@ export class DialogueEngine {
       ? []
       : this.story.currentChoices.map((c) => {
           const tags = parseTags(c.tags);
-          const text = c.text.trim();
           return {
             index: c.index,
-            text,
-            tag: tags.tag,
-            checkSpec: parseCheckSpec(tags, text),
+            text: c.text.trim(),
+            style: tags.style as DialogueStyle | undefined,
+            ending: tags.ending as EndingId | undefined,
           };
         });
 
+    const isEnded = !canContinue && this.story.currentChoices.length === 0;
     return {
       currentLine: this.currentLine,
       choices,
       canContinue,
-      isEnded: !canContinue && this.story.currentChoices.length === 0,
+      isEnded,
       history: [...this.history],
+      lastEnding: isEnded ? this.pendingEnding : undefined,
     };
   }
 }

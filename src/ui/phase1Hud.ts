@@ -1,42 +1,42 @@
 import type { PlayerStatus } from '../scene/playerController';
-import { KHATIR_MAX, QIRBA_MAX } from '../systems/gameState';
+import type { ChapterId } from '../types/game';
 
-export interface HudVitals {
-  timeLabel: string;
-  wajh: number;
-  qirba: number;
-  khatir: number;
-  cluesCount: number;
+export interface HudStateView {
+  chapter: ChapterId;
+  chapterTitle: string;
+  periodLabel: string;
+  visibility: number;
+  tracksCount: number;
   notesCount: number;
+  lanternOn: boolean;
+  wellUnlocked: boolean;
 }
 
 export interface HudOptions {
-  sceneName: string;
-  sceneSubtitle: string;
-  onOpenDialogue: () => void;
-  onOpenCouncil: () => void;
+  onSelectChapter: (chapter: ChapterId) => void;
   onOpenNotebook: () => void;
-  onToggleColliders: () => boolean;
-  onReset: () => void;
+  onToggleLantern: () => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
 }
 
 /**
- * واجهة HTML عربية فوق مشهد الثلاثي الأبعاد:
- * بطاقة العنوان، شريط الحال (الوقت، الوجه، القِربة، الخاطر)،
- * أزرار الحديث ومجلس الراس ودفتر هيا وأدوات المعاينة.
+ * واجهة HTML عربية بسيطة لـ«وسم الرمل»:
+ * بطاقة العنوان + الوقت + وضوح الأثر + التنقل بين الفصول الثلاثة + دفتر القصاص والفانوس.
  */
-export class Phase1Hud {
+export class WasmHud {
+  private readonly subtitleEl: HTMLElement;
+  private readonly vitalsEl: HTMLElement;
   private readonly hoverBadge: HTMLElement;
   private readonly hintBanner: HTMLElement;
   private readonly statusText: HTMLElement;
   private readonly footerEl: HTMLElement;
-  private readonly colliderBtn: HTMLButtonElement;
-  private readonly councilBtn: HTMLButtonElement;
-  private readonly notebookBtn: HTMLButtonElement;
-  private readonly vitalsEl: HTMLElement;
   private readonly toastEl: HTMLElement;
+  private readonly lanternBtn: HTMLButtonElement;
+  private readonly chHijraBtn: HTMLButtonElement;
+  private readonly chTrailBtn: HTMLButtonElement;
+  private readonly chWellBtn: HTMLButtonElement;
+  private readonly tracksBadge: HTMLElement;
   private toastTimer: number | null = null;
 
   constructor(container: HTMLElement, options: HudOptions) {
@@ -44,27 +44,23 @@ export class Phase1Hud {
       <header class="hud-header" id="hud-title-card">
         <div class="sadu-strip" aria-hidden="true"></div>
         <div class="hud-header-body">
-          <h1 class="game-title">أثر: ليالي الوسم</h1>
-          <p class="scene-subtitle">${options.sceneName} · ${options.sceneSubtitle}</p>
-          <div class="hud-vitals" id="hud-vitals" aria-label="حالة مِطلق والوقت"></div>
+          <h1 class="game-title">وسم الرمل</h1>
+          <p class="scene-subtitle" id="hud-subtitle"></p>
+          <div class="hud-vitals" id="hud-vitals"></div>
         </div>
       </header>
 
-      <nav class="hud-controls" aria-label="أدوات المشهد">
-        <button type="button" class="hud-btn hud-btn-accent" id="btn-open-dialogue">
-          الحديث مع الشيخ
+      <nav class="hud-controls" aria-label="التنقل والأدوات">
+        <div class="chapter-pills" role="group" aria-label="الفصول">
+          <button type="button" class="hud-btn hud-ch-btn" id="ch-hijra">الهجرة</button>
+          <button type="button" class="hud-btn hud-ch-btn" id="ch-trail">المسار</button>
+          <button type="button" class="hud-btn hud-ch-btn" id="ch-well">القليب</button>
+        </div>
+        <button type="button" class="hud-btn hud-btn-accent" id="btn-open-notebook">
+          دفتر القصاص <span class="finjan-badge" id="hud-tracks-badge">0/6</span>
         </button>
-        <button type="button" class="hud-btn hud-btn-council" id="btn-open-council">
-          مجلس الراس <span class="finjan-badge" id="hud-finjan-badge">2</span>
-        </button>
-        <button type="button" class="hud-btn hud-btn-notebook" id="btn-open-notebook">
-          دفتر هيا <span class="finjan-badge is-clues" id="hud-clues-badge">0</span>
-        </button>
-        <button type="button" class="hud-btn" id="btn-toggle-colliders" aria-pressed="false">
-          حدود التصادم
-        </button>
-        <button type="button" class="hud-btn" id="btn-reset-pos">
-          إعادة تموضع
+        <button type="button" class="hud-btn" id="btn-toggle-lantern" aria-pressed="false">
+          الفانوس
         </button>
         <div class="zoom-group" role="group" aria-label="تقريب الكاميرا">
           <button type="button" class="hud-btn hud-btn-icon" id="btn-zoom-in" title="تقريب">+</button>
@@ -76,73 +72,56 @@ export class Phase1Hud {
       <div class="hud-toast" id="hud-toast" role="status" aria-live="polite" hidden></div>
 
       <footer class="hud-footer" id="hud-footer">
-        <div class="hud-hint" id="hud-hint">تفحّص الشداد المقلوب، رماد الدلة البارد، خيط العوسج، وبيت الضيف</div>
-        <div class="hud-status" id="hud-status">مِطلق · واقف</div>
+        <div class="hud-hint" id="hud-hint">اضغط على الرمل للمشي، أو المس الشخصيات وآثار الرمل للفحص</div>
+        <div class="hud-status" id="hud-status">مطر · واقف</div>
       </footer>
     `;
 
-    this.hoverBadge = this.mustQuery('#hud-hover-label', container);
-    this.hintBanner = this.mustQuery('#hud-hint', container);
-    this.statusText = this.mustQuery('#hud-status', container);
-    this.footerEl = this.mustQuery('#hud-footer', container);
-    this.vitalsEl = this.mustQuery('#hud-vitals', container);
-    this.toastEl = this.mustQuery('#hud-toast', container);
-    this.colliderBtn = this.mustQuery('#btn-toggle-colliders', container) as HTMLButtonElement;
-    this.councilBtn = this.mustQuery('#btn-open-council', container) as HTMLButtonElement;
-    this.notebookBtn = this.mustQuery('#btn-open-notebook', container) as HTMLButtonElement;
+    this.subtitleEl = this.must('#hud-subtitle', container);
+    this.vitalsEl = this.must('#hud-vitals', container);
+    this.hoverBadge = this.must('#hud-hover-label', container);
+    this.hintBanner = this.must('#hud-hint', container);
+    this.statusText = this.must('#hud-status', container);
+    this.footerEl = this.must('#hud-footer', container);
+    this.toastEl = this.must('#hud-toast', container);
+    this.lanternBtn = this.must('#btn-toggle-lantern', container) as HTMLButtonElement;
+    this.chHijraBtn = this.must('#ch-hijra', container) as HTMLButtonElement;
+    this.chTrailBtn = this.must('#ch-trail', container) as HTMLButtonElement;
+    this.chWellBtn = this.must('#ch-well', container) as HTMLButtonElement;
+    this.tracksBadge = this.must('#hud-tracks-badge', container);
 
-    this.mustQuery('#btn-open-dialogue', container).addEventListener('click', () => {
-      options.onOpenDialogue();
-    });
-    this.councilBtn.addEventListener('click', () => {
-      options.onOpenCouncil();
-    });
-    this.notebookBtn.addEventListener('click', () => {
-      options.onOpenNotebook();
-    });
-    this.colliderBtn.addEventListener('click', () => {
-      const visible = options.onToggleColliders();
-      this.setColliderToggleState(visible);
-    });
-    this.mustQuery('#btn-reset-pos', container).addEventListener('click', () => {
-      options.onReset();
-    });
-    this.mustQuery('#btn-zoom-in', container).addEventListener('click', () => {
-      options.onZoomIn();
-    });
-    this.mustQuery('#btn-zoom-out', container).addEventListener('click', () => {
-      options.onZoomOut();
-    });
+    this.chHijraBtn.addEventListener('click', () => options.onSelectChapter('hijra'));
+    this.chTrailBtn.addEventListener('click', () => options.onSelectChapter('trail'));
+    this.chWellBtn.addEventListener('click', () => options.onSelectChapter('well'));
+    this.must('#btn-open-notebook', container).addEventListener('click', () => options.onOpenNotebook());
+    this.lanternBtn.addEventListener('click', () => options.onToggleLantern());
+    this.must('#btn-zoom-in', container).addEventListener('click', () => options.onZoomIn());
+    this.must('#btn-zoom-out', container).addEventListener('click', () => options.onZoomOut());
   }
 
-  public setVitals(v: HudVitals): void {
-    const wajhText = v.wajh > 0 ? `+${v.wajh}` : String(v.wajh);
-    const wajhCls = v.wajh > 0 ? 'vital-pill is-pos' : v.wajh < 0 ? 'vital-pill is-neg' : 'vital-pill';
+  public update(view: HudStateView): void {
+    this.subtitleEl.textContent = `${view.chapterTitle} · ${view.periodLabel}`;
+    const visCls =
+      view.visibility <= 30 ? 'vital-pill is-neg' : view.visibility >= 70 ? 'vital-pill is-pos' : 'vital-pill';
     this.vitalsEl.innerHTML = `
-      <span class="vital-pill is-time">${v.timeLabel}</span>
-      <span class="${wajhCls}">الوجه ${wajhText}</span>
-      <span class="vital-pill ${v.qirba <= 1 ? 'is-neg' : ''}">القِربة ${v.qirba}/${QIRBA_MAX}</span>
-      <span class="vital-pill ${v.khatir <= 1 ? 'is-neg' : ''}">الخاطر ${v.khatir}/${KHATIR_MAX}</span>
+      <span class="vital-pill is-time">الوقت: ${view.periodLabel}</span>
+      <span class="${visCls}">وضوح الأثر: ${view.visibility}%</span>
+      <span class="vital-pill">الآثار: ${view.tracksCount}/6</span>
     `;
 
-    const badge = this.notebookBtn.querySelector<HTMLElement>('#hud-clues-badge');
-    if (badge) {
-      badge.textContent = `${v.cluesCount}/6`;
-      badge.hidden = false;
-    }
-    this.notebookBtn.classList.toggle('has-finjan', v.notesCount > 0);
+    this.tracksBadge.textContent = `${view.tracksCount}/6`;
+    this.lanternBtn.classList.toggle('is-lantern-on', view.lanternOn);
+    this.lanternBtn.setAttribute('aria-pressed', String(view.lanternOn));
+    this.lanternBtn.textContent = view.lanternOn ? 'الفانوس: شغال' : 'الفانوس';
+
+    this.chHijraBtn.classList.toggle('is-active', view.chapter === 'hijra');
+    this.chTrailBtn.classList.toggle('is-active', view.chapter === 'trail');
+    this.chWellBtn.classList.toggle('is-active', view.chapter === 'well');
+    this.chWellBtn.disabled = !view.wellUnlocked;
+    this.chWellBtn.title = view.wellUnlocked ? 'القليب المهجور' : 'يتفتح بعد فحص دليلين على الأقل بالمسار';
   }
 
-  public setFinjanCount(count: number): void {
-    const badge = this.councilBtn.querySelector<HTMLElement>('#hud-finjan-badge');
-    if (badge) {
-      badge.textContent = String(count);
-      badge.hidden = count <= 0;
-    }
-    this.councilBtn.classList.toggle('has-finjan', count > 0);
-  }
-
-  public setDialogueOpen(open: boolean): void {
+  public setModalOpen(open: boolean): void {
     this.footerEl.hidden = open;
     if (open) this.hoverBadge.hidden = true;
   }
@@ -160,13 +139,8 @@ export class Phase1Hud {
     this.hintBanner.classList.add('is-hidden');
   }
 
-  public setColliderToggleState(active: boolean): void {
-    this.colliderBtn.setAttribute('aria-pressed', String(active));
-    this.colliderBtn.classList.toggle('is-active', active);
-  }
-
-  public showToast(message: string): void {
-    this.toastEl.textContent = message;
+  public showToast(msg: string): void {
+    this.toastEl.textContent = msg;
     this.toastEl.hidden = false;
     this.toastEl.classList.add('is-visible');
     if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
@@ -177,17 +151,15 @@ export class Phase1Hud {
   }
 
   public showAdjustedNotice(label: string): void {
-    this.showToast(`التوقف عند حافة ${label}`);
+    this.showToast(`توقفت عند حافة ${label}`);
   }
 
   public updateStatus(status: PlayerStatus): void {
     const state = status.isMoving ? 'يمشي' : 'واقف';
-    const x = status.x.toFixed(1);
-    const z = status.z.toFixed(1);
-    this.statusText.textContent = `مِطلق · ${state} (${x}، ${z})`;
+    this.statusText.textContent = `مطر · ${state} (${status.x.toFixed(1)}، ${status.z.toFixed(1)})`;
   }
 
-  private mustQuery(selector: string, root: HTMLElement): HTMLElement {
+  private must(selector: string, root: HTMLElement): HTMLElement {
     const el = root.querySelector<HTMLElement>(selector);
     if (!el) throw new Error(`Missing HUD element: ${selector}`);
     return el;

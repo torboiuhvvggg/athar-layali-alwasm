@@ -1364,3 +1364,159 @@ body,
     font-size: 1rem;
   }
 }
+
+/* ===========================
+   Wasm Al-Raml: Chapters, Lantern, Track Inspect & Endings
+   =========================== */
+.chapter-pills {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.hud-ch-btn.is-active {
+  background: var(--sand);
+  color: var(--bait-black);
+  border-color: var(--bone-white);
+  font-weight: 700;
+}
+
+.hud-ch-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.hud-btn.is-lantern-on {
+  background: #B97D2E;
+  border-color: #FFD98A;
+  color: #1A1410;
+  font-weight: 700;
+  box-shadow: 0 0 16px rgba(255, 195, 107, 0.42);
+}
+
+.dlg-choice-btn.is-gentle {
+  border-right-color: #8CA3BA;
+}
+
+/* Track Inspection Modal */
+.track-card {
+  max-width: 560px;
+}
+
+.track-body {
+  padding: 14px 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+}
+
+.track-warning {
+  padding: 8px 12px;
+  background: rgba(156, 59, 46, 0.16);
+  border: 1px solid #9C3B2E;
+  border-radius: 3px;
+  font-size: 0.86rem;
+  color: #6F261C;
+  font-weight: 500;
+}
+
+.track-lantern-note {
+  padding: 8px 12px;
+  background: rgba(199, 155, 75, 0.2);
+  border: 1px solid #9E7328;
+  border-radius: 3px;
+  font-size: 0.86rem;
+  color: #523911;
+}
+
+.track-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.track-grid div {
+  background: #FBF6EC;
+  border: 1px solid rgba(30, 26, 23, 0.14);
+  border-radius: 3px;
+  padding: 8px 10px;
+}
+
+.track-grid dt {
+  font-size: 0.74rem;
+  color: #6E5642;
+  font-weight: 600;
+}
+
+.track-grid dd {
+  font-size: 0.9rem;
+  color: #1E1A17;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.track-summary {
+  font-family: var(--font-serif);
+  font-size: 1.14rem;
+  line-height: 1.65;
+  color: #1E1A17;
+  background: #FBF6EC;
+  border-right: 4px solid #D9B77C;
+  padding: 10px 12px;
+  border-radius: 3px;
+}
+
+.track-contradiction {
+  font-size: 0.9rem;
+  color: #6F261C;
+  background: rgba(156, 59, 46, 0.1);
+  border-right: 4px solid #9C3B2E;
+  padding: 9px 12px;
+  border-radius: 3px;
+}
+
+/* Ending Overlay */
+.ending-card {
+  max-width: 460px;
+}
+
+.ending-title {
+  font-family: var(--font-serif);
+  font-size: 1.7rem;
+  color: var(--bone-white);
+}
+
+.ending-text {
+  font-family: var(--font-serif);
+  font-size: 1.16rem;
+  line-height: 1.72;
+  color: var(--bone-white);
+}
+
+.ending-stats {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 14px;
+  padding: 10px 12px;
+  width: 100%;
+  background: rgba(217, 183, 124, 0.1);
+  border: 1px solid rgba(217, 183, 124, 0.25);
+  border-radius: 3px;
+  font-size: 0.86rem;
+  color: var(--bone-muted);
+}
+
+.ending-stats strong {
+  color: var(--sand);
+}
+
+@media (max-width: 640px) {
+  .track-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .hud-controls {
+    top: max(124px, calc(env(safe-area-inset-top) + 114px));
+  }
+}
